@@ -345,12 +345,10 @@ function Auth({ mode, refresh }) {
     if (m.includes("password")) return "পাসওয়ার্ড গ্রহণ করা যায়নি। পাসওয়ার্ডের নিয়মগুলো পরীক্ষা করুন।";
     return message || "দুঃখিত, একটি সমস্যা হয়েছে। আবার চেষ্টা করুন।";
   };
-
-  // ধাপ ১: ইমেইলে রিসেট OTP পাঠানো
- // ইমেইলে পাসওয়ার্ড রিসেট OTP পাঠানো
+// ধাপ ১: ইমেইলে রিসেট OTP পাঠানো
+// ইমেইলে পাসওয়ার্ড রিসেট OTP পাঠানো
 const sendResetCode = async e => {
-  if (e) e.preventDefault();
-
+  e.preventDefault();
   setMsg("");
   setErr(false);
 
@@ -374,32 +372,29 @@ const sendResetCode = async e => {
     const { data, error } =
       await supabase.auth.resetPasswordForEmail(cleanEmail);
 
-    if (error) {
-      console.error("Password reset error:", error);
-      throw error;
-    }
+    console.log("Supabase reset response:", data);
+    console.log("Supabase reset error:", error);
 
-    console.log("Password reset response:", data);
+    if (error) throw error;
 
     setForgotStep("otp");
-    setMsg("আপনার ইমেইলে কোড পাঠানো হয়েছে। Inbox এবং Spam ফোল্ডার পরীক্ষা করুন।");
+    setMsg("অনুরোধ পাঠানো হয়েছে। Inbox এবং Spam পরীক্ষা করুন।");
     setErr(false);
 
   } catch (e) {
-    console.error("OTP sending failed:", e);
+    console.error("RESET ERROR DETAILS:", e);
 
-    const errorMessage =
-      e?.message ||
-      e?.error_description ||
-      e?.details ||
-      e?.hint ||
-      e?.code ||
-      "";
+    const details = [
+      e?.message,
+      e?.code,
+      e?.status,
+      e?.name
+    ].filter(Boolean).join(" | ");
 
     setMsg(
-      errorMessage
-        ? friendlyError(errorMessage)
-        : "কোড পাঠানো যায়নি। Supabase-এর Email Template ও Auth সেটিংস পরীক্ষা করতে হবে।"
+      details
+        ? "Supabase Error: " + details
+        : "অজানা সমস্যা হয়েছে। Supabase-এর Error পাওয়া যায়নি।"
     );
 
     setErr(true);
@@ -408,8 +403,7 @@ const sendResetCode = async e => {
     setResetSending(false);
   }
 };
-
-  // ধাপ ২: ইমেইলের OTP যাচাই
+// ধাপ ২: ইমেইলের OTP যাচাই
   const verifyResetCode = async e => {
     e.preventDefault();
     setMsg("");

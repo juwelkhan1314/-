@@ -907,16 +907,14 @@ function ListingPage({ kind, user }) {
         driver_id: user.id,
         message: ""
       });
-
-    if (error?.code === "23505") {
+  if (error?.code === "23505") {
   setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
 } else if (error) {
   setMsg(error.message);
 } else {
   setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
 }
-
-  return (
+ return (
     <div style={mainStyle}>
       <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
 

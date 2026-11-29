@@ -408,9 +408,8 @@ const sendResetCode = async e => {
     e.preventDefault();
     setMsg("");
     setErr(false);
-
-    if (!/^\d{6}$/.test(otp.trim())) {
-      setMsg("ইমেইলে পাওয়া ৬ সংখ্যার কোডটি লিখুন।");
+    if (!/^\d{6,10}$/.test(otp.trim())) {
+  setMsg("ইমেইলে পাওয়া সম্পূর্ণ কোডটি লিখুন।");
       setErr(true);
       return;
     }

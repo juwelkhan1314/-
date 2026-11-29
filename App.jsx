@@ -947,64 +947,6 @@ function DriverSearch() {
 
 function DriverProfile({ user, profile, refresh }) {
   const [form, setForm] = useState({
-    full_name: "", phone: "", address: "", bio: "", age: "",
-    experience_years: "", license_number: "", license_type: "",
-    skills: "", previous_experience: "",
-    preferred_work_types: ["permanent", "substitute"],
-    availability_status: "available"
-  });
-  const [photo, setPhoto] = useState(null);
-  const [cv, setCv] = useState(null);
-  const [lic, setLic] = useState(null);
-  const [msg, setMsg] = useState("");
-  const [error, setError] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (profile) setForm(f => ({ ...f, ...profile }));
-  }, [profile]);
-
-  const change = (k, v) => setForm(f => ({ ...f, [k]: v }));
-
-  const save = async e => {
-    e.preventDefault();
-    setSaving(true);
-    setMsg("");
-    setError(false);
-
-    try {
-      let photo_path = profile?.photo_path || null;
-      let cv_path = null;
-      let license_path = null;
-
-      if (photo) photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
-      if (cv) cv_path = await uploadFile("driver-private", user.id, cv, "cv");
-      if (lic) license_path = await uploadFile("driver-private", user.id, lic, "license");
-
-      const { error: pe } = await supabase.from("profiles").upsert({
-        id: user.id, role: "driver", full_name: form.full_name,
-        phone: form.phone, address: form.address, bio: form.bio, photo_path
-      }, { onConflict: "id" });
-      if (pe) throw pe;
-
-      const details = {
-        driver_id: user.id,
-        age: form.age ? Number(form.age) : null,
-        experience_years: form.experience_years ? Number(form.experience_years) : 0,
-        license_number: form.license_number,
-        license_type: form.license_type,
-        skills: form.skills,
-        previous_experience: form.previous_experience,
-        preferred_work_types: form.preferred_work_types,
-        availability_status: form.availability_status,
-        ...(cv_path ? { cv_path } : {}),
-        ...(license_path ? { license_path } : {})
-      };
-
-      const { error: de } = await supabase.from("driver_details").upsert(details, { onConflict: "driver_id" });
-
-function DriverProfile({ user, profile, refresh }) {
-  const [form, setForm] = useState({
     full_name: "",
     father_name: "",
     mother_name: "",

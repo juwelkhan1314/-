@@ -887,15 +887,13 @@ function ListingPage({ kind, user }) {
       setMsg("আবেদন করতে আগে লগইন করুন।");
       return;
     }
-    const { error } = await supabase.from("applications").insert({
+const { error } = await supabase.from("applications").insert({
   listing_type: kind === "jobs" ? "job" : "substitute_duty",
   listing_id: item.id,
   driver_id: user.id,
   message: ""
 });
-
 setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
-
   return <div style={mainStyle}>
     <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
     <Notice text={msg} error={!!msg && /error|permission|denied|violates/i.test(msg)} />

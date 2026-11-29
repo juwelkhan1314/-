@@ -980,10 +980,10 @@ function DriverProfile({ user, profile, refresh }) {
     setForm(f => ({ ...f, [k]: v }));
   };
 
-  const selectedSkills = (form.skills || "")
-    .split(",")
-    .map(x => x.trim())
-    .filter(Boolean);
+  const selectedSkills = String(form.skills || "")
+  .split(",")
+  .map(x => x.trim())
+  .filter(Boolean);
 
   const toggleSkill = skill => {
     const updated = selectedSkills.includes(skill)

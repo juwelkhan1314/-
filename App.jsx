@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+গimport React, { useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
@@ -866,20 +866,32 @@ function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
   const [msg, setMsg] = useState("");
+
   const table = kind === "jobs" ? "jobs" : "substitute_duties";
 
   useEffect(() => {
     let active = true;
+
     (async () => {
       setBusy(true);
-      const { data, error } = await supabase.from(table).select("*")
-        .eq("status", "open").order("created_at", { ascending: false });
+
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .eq("status", "open")
+        .order("created_at", { ascending: false });
+
       if (!active) return;
+
       if (error) setMsg(error.message);
       else setItems(data || []);
+
       setBusy(false);
     })();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, [table]);
 
   const apply = async item => {
@@ -887,29 +899,57 @@ function ListingPage({ kind, user }) {
       setMsg("আবেদন করতে আগে লগইন করুন।");
       return;
     }
-const { error } = await supabase.from("applications").insert({
-  listing_type: kind === "jobs" ? "job" : "substitute_duty",
-  listing_id: item.id,
-  driver_id: user.id,
-  message: ""
-});
-setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
-  return <div style={mainStyle}>
-    <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
-    <Notice text={msg} error={!!msg && /error|permission|denied|violates/i.test(msg)} />
-    {busy ? "লোড হচ্ছে..." : items.length === 0 ? "এখনো কোনো পোস্ট নেই।" :
-      <div style={cardsGrid}>
-        {items.map(x => <article key={x.id} style={cardStyle}>
-          <h3>{x.title || `${x.vehicle_type || "গাড়ি"} ডিউটি`}</h3>
-          <p><MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
-          {x.destination && <p>গন্তব্য: {x.destination}</p>}
-          <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
-          {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
-          {(x.description || x.details) && <p>{x.description || x.details}</p>}
-          <Btn onClick={() => apply(x)} disabled={!user}>আবেদন করুন</Btn>
-        </article>)}
-      </div>}
-  </div>;
+
+    const { error } = await supabase
+      .from("applications")
+      .insert({
+        listing_type: kind === "jobs" ? "job" : "substitute_duty",
+        listing_id: item.id,
+        driver_id: user.id,
+        message: ""
+      });
+
+    setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
+  };
+
+  return (
+    <div style={mainStyle}>
+      <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
+
+      <Notice
+        text={msg}
+        error={!!msg && /error|permission|denied|violates/i.test(msg)}
+      />
+
+      {busy ? "লোড হচ্ছে..." : items.length === 0 ? "এখনো কোনো পোস্ট নেই।" :
+        <div style={cardsGrid}>
+          {items.map(x => (
+            <article key={x.id} style={cardStyle}>
+              <h3>{x.title || `${x.vehicle_type || "গাড়ি"} ডিউটি`}</h3>
+
+              <p>
+                <MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}
+              </p>
+
+              {x.destination && <p>গন্তব্য: {x.destination}</p>}
+
+              <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
+
+              {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+
+              {(x.description || x.details) && (
+                <p>{x.description || x.details}</p>
+              )}
+
+              <Btn onClick={() => apply(x)} disabled={!user}>
+                আবেদন করুন
+              </Btn>
+            </article>
+          ))}
+        </div>
+      }
+    </div>
+  );
 }
 
 /* ---------------- DRIVER SEARCH ---------------- */

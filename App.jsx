@@ -908,8 +908,13 @@ function ListingPage({ kind, user }) {
         message: ""
       });
 
-    setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
-  };
+    if (error?.code === "23505") {
+  setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
+} else if (error) {
+  setMsg(error.message);
+} else {
+  setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
+}
 
   return (
     <div style={mainStyle}>

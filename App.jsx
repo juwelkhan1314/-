@@ -971,10 +971,41 @@ function DriverProfile({ user, profile, refresh }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (profile) {
-      setForm(f => ({ ...f, ...profile }));
+  let active = true;
+
+  const loadDriverProfile = async () => {
+    if (!user?.id) return;
+
+    const { data: details, error } = await supabase
+      .from("driver_details")
+      .select("*")
+      .eq("driver_id", user.id)
+      .maybeSingle();
+
+    if (!active) return;
+
+    if (error) {
+      console.error("Driver details load error:", error);
+      return;
     }
-  }, [profile]);
+
+    setForm(f => ({
+      ...f,
+      ...(profile || {}),
+      ...(details || {}),
+      age: details?.age ?? "",
+      experience_years: details?.experience_years ?? "",
+      preferred_work_types:
+        details?.preferred_work_types || ["permanent", "substitute"]
+    }));
+  };
+
+  loadDriverProfile();
+
+  return () => {
+    active = false;
+  };
+}, [user?.id, profile]);
 
   const change = (k, v) => {
     setForm(f => ({ ...f, [k]: v }));

@@ -861,7 +861,6 @@ function GuestJobPost() {
 }
 
 /* ---------------- JOB AND DUTY LISTINGS ---------------- */
-
 function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
@@ -951,7 +950,6 @@ function ListingPage({ kind, user }) {
     </div>
   );
 }
-
 /* ---------------- DRIVER SEARCH ---------------- */
 
 function DriverSearch() {

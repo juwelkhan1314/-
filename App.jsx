@@ -317,7 +317,6 @@ function Auth({ mode, refresh }) {
   const [err, setErr] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // forgotStep: email -> otp -> password
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotStep, setForgotStep] = useState("email");
   const [otp, setOtp] = useState("");
@@ -345,76 +344,47 @@ function Auth({ mode, refresh }) {
     if (m.includes("password")) return "পাসওয়ার্ড গ্রহণ করা যায়নি। পাসওয়ার্ডের নিয়মগুলো পরীক্ষা করুন।";
     return message || "দুঃখিত, একটি সমস্যা হয়েছে। আবার চেষ্টা করুন।";
   };
-// ধাপ ১: ইমেইলে রিসেট OTP পাঠানো
-// ইমেইলে পাসওয়ার্ড রিসেট OTP পাঠানো
-const sendResetCode = async e => {
-  e.preventDefault();
-  setMsg("");
-  setErr(false);
 
-  const cleanEmail = email.trim().toLowerCase();
-
-  if (!cleanEmail) {
-    setMsg("আপনার Gmail ঠিকানা লিখুন।");
-    setErr(true);
-    return;
-  }
-
-  if (!isSupabaseConfigured) {
-    setMsg("Supabase কনফিগার করা নেই।");
-    setErr(true);
-    return;
-  }
-
-  setResetSending(true);
-
-  try {
-    const { data, error } =
-      await supabase.auth.resetPasswordForEmail(cleanEmail);
-
-    console.log("Supabase reset response:", data);
-    console.log("Supabase reset error:", error);
-
-    if (error) throw error;
-
-    setForgotStep("otp");
-    setMsg("অনুরোধ পাঠানো হয়েছে। Inbox এবং Spam পরীক্ষা করুন।");
+  const sendResetCode = async e => {
+    e.preventDefault();
+    setMsg("");
     setErr(false);
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setMsg("আপনার Gmail ঠিকানা লিখুন।");
+      setErr(true);
+      return;
+    }
+    if (!isSupabaseConfigured) {
+      setMsg("Supabase কনফিগার করা নেই।");
+      setErr(true);
+      return;
+    }
+    setResetSending(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      if (error) throw error;
+      setForgotStep("otp");
+      setMsg("অনুরোধ পাঠানো হয়েছে। Inbox এবং Spam পরীক্ষা করুন।");
+      setErr(false);
+    } catch (e) {
+      const details = [e?.message, e?.code, e?.status, e?.name].filter(Boolean).join(" | ");
+      setMsg(details ? "Supabase Error: " + details : "অজানা সমস্যা হয়েছে।");
+      setErr(true);
+    } finally {
+      setResetSending(false);
+    }
+  };
 
-  } catch (e) {
-    console.error("RESET ERROR DETAILS:", e);
-
-    const details = [
-      e?.message,
-      e?.code,
-      e?.status,
-      e?.name
-    ].filter(Boolean).join(" | ");
-
-    setMsg(
-      details
-        ? "Supabase Error: " + details
-        : "অজানা সমস্যা হয়েছে। Supabase-এর Error পাওয়া যায়নি।"
-    );
-
-    setErr(true);
-
-  } finally {
-    setResetSending(false);
-  }
-};
-// ধাপ ২: ইমেইলের OTP যাচাই
   const verifyResetCode = async e => {
     e.preventDefault();
     setMsg("");
     setErr(false);
-    
     if (!/^\d{6,10}$/.test(otp.trim())) {
-  setMsg("ইমেইলে পাওয়া সম্পূর্ণ কোডটি লিখুন।");
+      setMsg("ইমেইলে পাওয়া সম্পূর্ণ কোডটি লিখুন।");
       setErr(true);
       return;
     }
-
     setResetSending(true);
     try {
       const { error } = await supabase.auth.verifyOtp({
@@ -423,7 +393,6 @@ const sendResetCode = async e => {
         type: "recovery"
       });
       if (error) throw error;
-
       setForgotStep("password");
       setPassword("");
       setConfirmPassword("");
@@ -436,12 +405,10 @@ const sendResetCode = async e => {
     }
   };
 
-  // ধাপ ৩: নতুন পাসওয়ার্ড সংরক্ষণ
   const saveNewPassword = async e => {
     e.preventDefault();
     setMsg("");
     setErr(false);
-
     if (!passwordStrong) {
       setMsg("পাসওয়ার্ডের সব শর্ত পূরণ করুন।");
       setErr(true);
@@ -452,12 +419,10 @@ const sendResetCode = async e => {
       setErr(true);
       return;
     }
-
     setResetSending(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-
       await supabase.auth.signOut();
       setMsg("আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।");
       setPassword("");
@@ -576,7 +541,6 @@ const sendResetCode = async e => {
     cursor: "pointer", fontWeight: 700
   };
 
-  // আলাদা পাসওয়ার্ড রিসেট পেজ
   if (!isRegister && forgotMode) {
     return <div style={centerPage}>
       <form
@@ -835,17 +799,6 @@ const authBox = {
   background: "#fff", border: `1px solid ${C.border}`, borderRadius: 14,
   padding: 22, width: "min(100%,430px)", display: "grid", gap: 13
 };
-const authInput = {
-  width: "100%", padding: 12, border: `1px solid ${C.border}`,
-  borderRadius: 9, fontSize: 15, boxSizing: "border-box", background: "#fff"
-};
-const authLabel = {
-  display: "grid", gap: 6, fontWeight: 600, color: C.navy, fontSize: 14
-};
-const authToggle = {
-  position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-  border: 0, background: "transparent", color: C.navy, cursor: "pointer", fontWeight: 700
-};
 
 /* ---------------- GUEST JOB POST ---------------- */
 
@@ -861,6 +814,7 @@ function GuestJobPost() {
 }
 
 /* ---------------- JOB AND DUTY LISTINGS ---------------- */
+
 function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
@@ -873,6 +827,7 @@ function ListingPage({ kind, user }) {
 
     (async () => {
       setBusy(true);
+      setMsg("");
 
       const { data, error } = await supabase
         .from(table)
@@ -902,19 +857,22 @@ function ListingPage({ kind, user }) {
     const { error } = await supabase
       .from("applications")
       .insert({
-        listing_type: kind === "jobs" ? "job" : "substitute_duty",
+        listing_type: table,
         listing_id: item.id,
         driver_id: user.id,
         message: ""
       });
-  if (error?.code === "23505") {
-  setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
-} else if (error) {
-  setMsg(error.message);
-} else {
-  setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
-}
- return };(
+
+    if (error?.code === "23505") {
+      setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
+    } else if (error) {
+      setMsg(error.message);
+    } else {
+      setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
+    }
+  };
+
+  return (
     <div style={mainStyle}>
       <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
 
@@ -953,6 +911,7 @@ function ListingPage({ kind, user }) {
     </div>
   );
 }
+
 /* ---------------- DRIVER SEARCH ---------------- */
 
 function DriverSearch() {
@@ -1013,41 +972,41 @@ function DriverProfile({ user, profile, refresh }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-  let active = true;
+    let active = true;
 
-  const loadDriverProfile = async () => {
-    if (!user?.id) return;
+    const loadDriverProfile = async () => {
+      if (!user?.id) return;
 
-    const { data: details, error } = await supabase
-      .from("driver_details")
-      .select("*")
-      .eq("driver_id", user.id)
-      .maybeSingle();
+      const { data: details, error } = await supabase
+        .from("driver_details")
+        .select("*")
+        .eq("driver_id", user.id)
+        .maybeSingle();
 
-    if (!active) return;
+      if (!active) return;
 
-    if (error) {
-      console.error("Driver details load error:", error);
-      return;
-    }
+      if (error) {
+        console.error("Driver details load error:", error);
+        return;
+      }
 
-    setForm(f => ({
-      ...f,
-      ...(profile || {}),
-      ...(details || {}),
-      age: details?.age ?? "",
-      experience_years: details?.experience_years ?? "",
-      preferred_work_types:
-        details?.preferred_work_types || ["permanent", "substitute"]
-    }));
-  };
+      setForm(f => ({
+        ...f,
+        ...(profile || {}),
+        ...(details || {}),
+        age: details?.age ?? "",
+        experience_years: details?.experience_years ?? "",
+        preferred_work_types:
+          details?.preferred_work_types || ["permanent", "substitute"]
+      }));
+    };
 
-  loadDriverProfile();
+    loadDriverProfile();
 
-  return () => {
-    active = false;
-  };
-}, [user?.id, profile]);
+    return () => {
+      active = false;
+    };
+  }, [user?.id, profile]);
 
   const change = (k, v) => {
     setForm(f => ({ ...f, [k]: v }));
@@ -1078,21 +1037,13 @@ function DriverProfile({ user, profile, refresh }) {
       let license_path = profile?.license_path || null;
 
       if (photo) {
-        photo_path = await uploadFile(
-          "driver-photos", user.id, photo, "profile"
-        );
+        photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
       }
-
       if (cv) {
-        cv_path = await uploadFile(
-          "driver-private", user.id, cv, "cv"
-        );
+        cv_path = await uploadFile("driver-private", user.id, cv, "cv");
       }
-
       if (lic) {
-        license_path = await uploadFile(
-          "driver-private", user.id, lic, "license"
-        );
+        license_path = await uploadFile("driver-private", user.id, lic, "license");
       }
 
       const { error: pe } = await supabase
@@ -1114,8 +1065,7 @@ function DriverProfile({ user, profile, refresh }) {
         father_name: form.father_name || "",
         mother_name: form.mother_name || "",
         age: form.age ? Number(form.age) : null,
-        experience_years: form.experience_years
-          ? Number(form.experience_years) : 0,
+        experience_years: form.experience_years ? Number(form.experience_years) : 0,
         license_number: form.license_number,
         license_type: form.license_type,
         skills: form.skills,
@@ -1134,7 +1084,6 @@ function DriverProfile({ user, profile, refresh }) {
 
       setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       await refresh();
-
     } catch (e) {
       setMsg(e.message || "সংরক্ষণ হয়নি");
       setError(true);
@@ -1155,55 +1104,14 @@ function DriverProfile({ user, profile, refresh }) {
   return (
     <form onSubmit={save}>
       <Panel title="ড্রাইভারের প্রোফাইল">
-
         <div style={formGrid}>
-
-          <Field
-            label="পূর্ণ নাম"
-            value={form.full_name || ""}
-            onChange={e => change("full_name", e.target.value)}
-            required
-          />
-
-          <Field
-            label="পিতার নাম (ঐচ্ছিক)"
-            value={form.father_name || ""}
-            onChange={e => change("father_name", e.target.value)}
-          />
-
-          <Field
-            label="মাতার নাম (ঐচ্ছিক)"
-            value={form.mother_name || ""}
-            onChange={e => change("mother_name", e.target.value)}
-          />
-
-          <Field
-            label="মোবাইল নম্বর"
-            value={form.phone || ""}
-            onChange={e => change("phone", e.target.value)}
-            required
-          />
-
-          <Field
-            label="বয়স"
-            type="number"
-            value={form.age || ""}
-            onChange={e => change("age", e.target.value)}
-          />
-
-          <Field
-            label="অভিজ্ঞতা (বছর)"
-            type="number"
-            value={form.experience_years || ""}
-            onChange={e => change("experience_years", e.target.value)}
-          />
-
-          <Field
-            label="ঠিকানা"
-            value={form.address || ""}
-            onChange={e => change("address", e.target.value)}
-          />
-
+          <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
+          <Field label="পিতার নাম (ঐচ্ছিক)" value={form.father_name || ""} onChange={e => change("father_name", e.target.value)} />
+          <Field label="মাতার নাম (ঐচ্ছিক)" value={form.mother_name || ""} onChange={e => change("mother_name", e.target.value)} />
+          <Field label="মোবাইল নম্বর" value={form.phone || ""} onChange={e => change("phone", e.target.value)} required />
+          <Field label="বয়স" type="number" value={form.age || ""} onChange={e => change("age", e.target.value)} />
+          <Field label="অভিজ্ঞতা (বছর)" type="number" value={form.experience_years || ""} onChange={e => change("experience_years", e.target.value)} />
+          <Field label="ঠিকানা" value={form.address || ""} onChange={e => change("address", e.target.value)} />
           <SelectField
             label="কাজের অবস্থা"
             value={form.availability_status || "available"}
@@ -1214,13 +1122,7 @@ function DriverProfile({ user, profile, refresh }) {
               { value: "unavailable", label: "এখন কাজ চাই না" }
             ]}
           />
-
-          <Field
-            label="ড্রাইভিং লাইসেন্স নম্বর"
-            value={form.license_number || ""}
-            onChange={e => change("license_number", e.target.value)}
-          />
-
+          <Field label="ড্রাইভিং লাইসেন্স নম্বর" value={form.license_number || ""} onChange={e => change("license_number", e.target.value)} />
           <SelectField
             label="লাইসেন্সের ধরন"
             value={form.license_type || ""}
@@ -1231,45 +1133,27 @@ function DriverProfile({ user, profile, refresh }) {
               { value: "heavy", label: "ভারী (Heavy)" }
             ]}
           />
-
-          <Field
-            label="আগের কাজের অভিজ্ঞতা"
-            value={form.previous_experience || ""}
-            onChange={e => change("previous_experience", e.target.value)}
-          />
-
+          <Field label="আগের কাজের অভিজ্ঞতা" value={form.previous_experience || ""} onChange={e => change("previous_experience", e.target.value)} />
         </div>
 
         <div style={{
-          marginTop: 18,
-          padding: 14,
-          border: `1px solid ${C.border}`,
-          borderRadius: 10,
-          background: "#fff"
+          marginTop: 18, padding: 14, border: `1px solid ${C.border}`,
+          borderRadius: 10, background: "#fff"
         }}>
-          <p style={{
-            fontWeight: 700,
-            color: C.navy,
-            marginTop: 0
-          }}>
+          <p style={{ fontWeight: 700, color: C.navy, marginTop: 0 }}>
             গাড়ি চালানোর দক্ষতা
           </p>
-
           <p style={{ fontSize: 13, color: C.muted }}>
             আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
           </p>
-
           {[
             "চট্টগ্রাম সিটি",
             "চট্টগ্রাম–ঢাকা হাইওয়ে",
             "সিটি, হাইওয়ে ও হিল ট্র্যাক"
           ].map(skill => (
             <label key={skill} style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              marginBottom: 12,
-              cursor: "pointer"
+              display: "flex", alignItems: "center", gap: 9,
+              marginBottom: 12, cursor: "pointer"
             }}>
               <input
                 type="checkbox"
@@ -1282,21 +1166,11 @@ function DriverProfile({ user, profile, refresh }) {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          <Field
-            label="নিজের পরিচিতি"
-            as="textarea"
-            value={form.bio || ""}
-            onChange={e => change("bio", e.target.value)}
-          />
+          <Field label="নিজের পরিচিতি" as="textarea" value={form.bio || ""} onChange={e => change("bio", e.target.value)} />
         </div>
 
         <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
-
-        <div style={{
-          display: "flex",
-          gap: 14,
-          flexWrap: "wrap"
-        }}>
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
           {[
             ["permanent", "স্থায়ী"],
             ["substitute", "বিকল্প"],
@@ -1317,34 +1191,15 @@ function DriverProfile({ user, profile, refresh }) {
         </div>
 
         <div style={formGrid}>
-          <Field
-            label="প্রোফাইল ছবি"
-            type="file"
-            accept="image/*"
-            onChange={e => setPhoto(e.target.files[0])}
-          />
-
-          <Field
-            label="CV (PDF)"
-            type="file"
-            accept=".pdf,.doc,.docx"
-            onChange={e => setCv(e.target.files[0])}
-          />
-
-          <Field
-            label="লাইসেন্সের ছবি"
-            type="file"
-            accept="image/*,.pdf"
-            onChange={e => setLic(e.target.files[0])}
-          />
+          <Field label="প্রোফাইল ছবি" type="file" accept="image/*" onChange={e => setPhoto(e.target.files[0])} />
+          <Field label="CV (PDF)" type="file" accept=".pdf,.doc,.docx" onChange={e => setCv(e.target.files[0])} />
+          <Field label="লাইসেন্সের ছবি" type="file" accept="image/*,.pdf" onChange={e => setLic(e.target.files[0])} />
         </div>
 
         <Notice text={msg} error={error} />
-
         <Btn type="submit" disabled={saving}>
           {saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}
         </Btn>
-
       </Panel>
     </form>
   );
@@ -1814,14 +1669,14 @@ function App() {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-  if (event === "SIGNED_OUT") {
-    setUser(null);
-    setProfile(null);
-  } else if (session?.user) {
-    setUser(session.user);
-    Promise.resolve().then(() => refresh());
-  }
-});
+      if (event === "SIGNED_OUT") {
+        setUser(null);
+        setProfile(null);
+      } else if (session?.user) {
+        setUser(session.user);
+        Promise.resolve().then(() => refresh());
+      }
+    });
 
     return () => {
       mounted = false;

@@ -93,6 +93,18 @@ async function uploadFile(bucket, userId, file, prefix) {
   return path;
 }
 
+function dedupeDrivers(list) {
+  const seen = new Set();
+  const out = [];
+  for (const d of list || []) {
+    const key = d?.driver_id || d?.id;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(d);
+  }
+  return out;
+}
+
 function Header({ user, role, signOut }) {
   const [open, setOpen] = useState(false);
 
@@ -933,7 +945,7 @@ function DriverSearch() {
     (async () => {
       const { data, error } = await supabase.rpc("get_public_driver_profiles");
       if (error) setMsg(error.message);
-      else setDrivers(data || []);
+      else setDrivers(dedupeDrivers(data));
     })();
   }, []);
 
@@ -1023,10 +1035,12 @@ function DriverProfile({ user, profile, refresh }) {
     setForm(f => ({ ...f, [k]: v }));
   };
 
-  const selectedSkills = (form.skills || "")
-    .split(",")
-    .map(x => x.trim())
-    .filter(Boolean);
+  const selectedSkills = Array.from(new Set(
+    (form.skills || "")
+      .split(",")
+      .map(x => x.trim())
+      .filter(Boolean)
+  ));
 
   const toggleSkill = skill => {
     const updated = selectedSkills.includes(skill)
@@ -1079,7 +1093,7 @@ function DriverProfile({ user, profile, refresh }) {
         experience_years: form.experience_years ? Number(form.experience_years) : 0,
         license_number: form.license_number,
         license_type: form.license_type,
-        skills: form.skills,
+        skills: selectedSkills.join(", "),
         previous_experience: form.previous_experience,
         preferred_work_types: form.preferred_work_types,
         availability_status: form.availability_status,
@@ -1225,12 +1239,28 @@ function DriverDashboard({ user, profile, refresh }) {
   const [msg, setMsg] = useState("");
 
   const load = async () => {
-    const [a, o, n] = await Promise.all([
+    const [a, o, n, openJobs, openDuties] = await Promise.all([
       supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
       supabase.from("owner_offers").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
+      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("jobs").select("id,title,location,salary,status"),
+      supabase.from("substitute_duties").select("id,vehicle_type,location,duty_date,pay,status")
     ]);
-    setApps(a.data || []);
+
+    const jobMap = new Map((openJobs.data || []).map(x => [x.id, x]));
+    const dutyMap = new Map((openDuties.data || []).map(x => [x.id, x]));
+
+    // যে পোস্ট ডিলিট হয়ে গেছে তার আবেদন লিস্ট থেকে বাদ দেওয়া হচ্ছে
+    const validApps = (a.data || []).filter(item => {
+      if (item.listing_type === "job") return jobMap.has(item.listing_id);
+      if (item.listing_type === "substitute_duty") return dutyMap.has(item.listing_id);
+      return true;
+    }).map(item => ({
+      ...item,
+      postInfo: item.listing_type === "job" ? jobMap.get(item.listing_id) : dutyMap.get(item.listing_id)
+    }));
+
+    setApps(validApps);
     setOffers(o.data || []);
     setNotices(n.data || []);
   };
@@ -1250,6 +1280,13 @@ function DriverDashboard({ user, profile, refresh }) {
       status: "cancelled", cancellation_reason: reason
     }).eq("id", id);
     setMsg(error ? error.message : "আবেদন বাতিল হয়েছে।");
+    load();
+  };
+
+  const deleteApp = async id => {
+    if (!window.confirm("এই আবেদনটি তালিকা থেকে মুছে ফেলবেন?")) return;
+    const { error } = await supabase.from("applications").delete().eq("id", id);
+    setMsg(error ? error.message : "আবেদন মুছে ফেলা হয়েছে।");
     load();
   };
 
@@ -1274,12 +1311,18 @@ function DriverDashboard({ user, profile, refresh }) {
     <Panel title="আমার আবেদন">
       {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
         <div>
-          <b>{a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</b>
+          <b>
+            {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
+            {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
+          </b>
           <p>অবস্থা: {a.status}</p>
           {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
         </div>
-        {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
-      </div>) : "এখনো কোনো আবেদন করেননি।"}
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+          {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
+          <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
+        </div>
+      </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
     </Panel>
 
     <Panel title="নোটিফিকেশন">
@@ -1326,15 +1369,18 @@ function OwnerDashboard({ user, profile }) {
       supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
     ]);
 
-    setJobs(j.data || []);
-    setDuties(d.data || []);
-    setDrivers(p.data || []);
+    const jobList = j.data || [];
+    const dutyList = d.data || [];
+
+    setJobs(jobList);
+    setDuties(dutyList);
+    setDrivers(dedupeDrivers(p.data));
     setOffers(o.data || []);
     setNotices(n.data || []);
 
     const ids = [
-      ...(j.data || []).map(x => ({ id: x.id, type: "job" })),
-      ...(d.data || []).map(x => ({ id: x.id, type: "substitute_duty" }))
+      ...jobList.map(x => ({ id: x.id, type: "job" })),
+      ...dutyList.map(x => ({ id: x.id, type: "substitute_duty" }))
     ];
 
     if (ids.length) {
@@ -1383,9 +1429,14 @@ function OwnerDashboard({ user, profile }) {
   };
 
   const deletePost = async (type, id) => {
-    if (!window.confirm("এই পোস্টটি ডিলিট করবেন?")) return;
+    if (!window.confirm("এই পোস্টটি এবং এর সাথে যুক্ত আবেদনগুলো ডিলিট করবেন?")) return;
+
+    // আগে সংশ্লিষ্ট আবেদন ডিলিট করা হচ্ছে যাতে ড্রাইভার বা ওনার প্যানেলে ডিলিট হওয়া পোস্টের আবেদন না থাকে
+    const listingType = type === "jobs" ? "job" : "substitute_duty";
+    await supabase.from("applications").delete().eq("listing_type", listingType).eq("listing_id", id);
+
     const { error } = await supabase.from(type).delete().eq("id", id);
-    setMsg(error ? error.message : "পোস্ট ডিলিট হয়েছে।");
+    setMsg(error ? error.message : "পোস্ট ও সংশ্লিষ্ট আবেদন ডিলিট হয়েছে।");
     load();
   };
 
@@ -1471,15 +1522,19 @@ function OwnerDashboard({ user, profile }) {
       <h3>স্থায়ী চাকরি</h3>
       {jobs.length ? jobs.map(x => <div key={x.id} style={listRow}>
         <div><b>{x.title}</b><p>{x.location} · {money(x.salary)}</p></div>
-        <Btn tone="light" onClick={() => startEdit("jobs", x)}><Pencil size={15} /> Edit</Btn>
-        <Btn tone="red" onClick={() => deletePost("jobs", x.id)}><Trash2 size={15} /> Delete</Btn>
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+          <Btn tone="light" onClick={() => startEdit("jobs", x)}><Pencil size={15} /> Edit</Btn>
+          <Btn tone="red" onClick={() => deletePost("jobs", x.id)}><Trash2 size={15} /> Delete</Btn>
+        </div>
       </div>) : "কোনো পোস্ট নেই।"}
 
       <h3>বদলি ডিউটি</h3>
       {duties.length ? duties.map(x => <div key={x.id} style={listRow}>
         <div><b>{x.vehicle_type}</b><p>{x.location} · {x.duty_date} · {money(x.pay)}</p></div>
-        <Btn tone="light" onClick={() => startEdit("substitute_duties", x)}><Pencil size={15} /> Edit</Btn>
-        <Btn tone="red" onClick={() => deletePost("substitute_duties", x.id)}><Trash2 size={15} /> Delete</Btn>
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+          <Btn tone="light" onClick={() => startEdit("substitute_duties", x)}><Pencil size={15} /> Edit</Btn>
+          <Btn tone="red" onClick={() => deletePost("substitute_duties", x.id)}><Trash2 size={15} /> Delete</Btn>
+        </div>
       </div>) : "কোনো পোস্ট নেই।"}
     </Panel>}
 
@@ -1490,7 +1545,7 @@ function OwnerDashboard({ user, profile }) {
         <Field label="কর্মস্থল" value={job.location} onChange={e => setJob({ ...job, location: e.target.value })} required />
         <Field label="মাসিক বেতন" type="number" value={job.salary || ""} onChange={e => setJob({ ...job, salary: e.target.value })} />
         <Field label="বিস্তারিত" as="textarea" value={job.description || ""} onChange={e => setJob({ ...job, description: e.target.value })} />
-        <div style={{ gridColumn: "1/-1" }}>
+        <div style={{ gridColumn: "1/-1", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Btn type="submit">{editing?.type === "jobs" ? "পরিবর্তন সংরক্ষণ" : "চাকরি পোস্ট করুন"}</Btn>
           {editing && <Btn tone="light" onClick={() => setEditing(null)}>বাতিল</Btn>}
         </div>
@@ -1509,8 +1564,9 @@ function OwnerDashboard({ user, profile }) {
         <Field label="ঘণ্টা" type="number" value={duty.duration_hours || ""} onChange={e => setDuty({ ...duty, duration_hours: e.target.value })} />
         <Field label="মোট পারিশ্রমিক" type="number" value={duty.pay || ""} onChange={e => setDuty({ ...duty, pay: e.target.value })} />
         <Field label="বিস্তারিত" as="textarea" value={duty.details || ""} onChange={e => setDuty({ ...duty, details: e.target.value })} />
-        <div style={{ gridColumn: "1/-1" }}>
+        <div style={{ gridColumn: "1/-1", display: "flex", gap: 8, flexWrap: "wrap" }}>
           <Btn type="submit">{editing?.type === "substitute_duties" ? "পরিবর্তন সংরক্ষণ" : "ডিউটি পোস্ট করুন"}</Btn>
+          {editing && <Btn tone="light" onClick={() => setEditing(null)}>বাতিল</Btn>}
         </div>
       </form>
     </Panel>}

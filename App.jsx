@@ -3,7 +3,7 @@ import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
   LogOut, Trash2, Pencil, FileText, CheckCircle, XCircle,
-  Phone, CalendarClock
+  Phone, CalendarClock, Camera
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
 
@@ -13,14 +13,15 @@ const C = {
   white: "#FFFFFF", bg: "#F3F8FE", green: "#087B4B"
 };
 
-function Btn({ children, onClick, type = "button", disabled = false, tone = "navy" }) {
+function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
   return <button type={type} disabled={disabled} onClick={onClick} style={{
     border: tone === "light" ? `1px solid ${C.border}` : 0,
     background: tone === "red" ? C.red : tone === "light" ? "#fff" : C.navy,
     color: tone === "light" ? C.navy : "#fff",
     borderRadius: 10, padding: "10px 14px", fontWeight: 700,
     cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .55 : 1,
-    display: "inline-flex", gap: 7, alignItems: "center", justifyContent: "center"
+    display: "inline-flex", gap: 7, alignItems: "center", justifyContent: "center",
+    ...extraStyle
   }}>{children}</button>;
 }
 
@@ -49,10 +50,11 @@ function SelectField({ label, options, ...props }) {
   </label>;
 }
 
-function Panel({ title, children, right }) {
+function Panel({ title, children, right, style: extraStyle }) {
   return <section style={{
     background: "#fff", border: `1px solid ${C.border}`,
-    borderRadius: 15, padding: 16, marginBottom: 16
+    borderRadius: 15, padding: 16, marginBottom: 16,
+    ...extraStyle
   }}>
     <div style={{
       display: "flex", justifyContent: "space-between", alignItems: "center",
@@ -967,9 +969,9 @@ function DriverSearch() {
   </div>;
 }
 
-/* ---------------- DRIVER PROFILE EDITOR (OPENS ON EDIT BUTTON) ---------------- */
+/* ---------------- DRIVER PROFILE EDITOR ---------------- */
 
-function DriverProfileEditor({ user, profile, refresh, onClose }) {
+function DriverProfileEditor({ user, profile, detailsData, refresh, onClose }) {
   const emptyForm = {
     full_name: "",
     father_name: "",
@@ -994,44 +996,18 @@ function DriverProfileEditor({ user, profile, refresh, onClose }) {
   const [msg, setMsg] = useState("");
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    let active = true;
-
-    const loadDriverProfile = async () => {
-      if (!user?.id) return;
-
-      const { data: details, error: err } = await supabase
-        .from("driver_details")
-        .select("*")
-        .eq("driver_id", user.id)
-        .maybeSingle();
-
-      if (!active) return;
-
-      if (err) {
-        console.error("Driver details load error:", err);
-        return;
-      }
-
-      setForm(f => ({
-        ...f,
-        ...(profile || {}),
-        ...(details || {}),
-        age: details?.age ?? "",
-        experience_years: details?.experience_years ?? "",
-        preferred_work_types:
-          details?.preferred_work_types || ["permanent", "substitute"]
-      }));
-    };
-
-    loadDriverProfile();
-
-    return () => {
-      active = false;
-    };
-  }, [user?.id, profile]);
+    setForm(f => ({
+      ...f,
+      ...(profile || {}),
+      ...(detailsData || {}),
+      age: detailsData?.age ?? "",
+      experience_years: detailsData?.experience_years ?? "",
+      preferred_work_types:
+        detailsData?.preferred_work_types || ["permanent", "substitute"]
+    }));
+  }, [user?.id, profile, detailsData]);
 
   const change = (k, v) => {
     setForm(f => ({ ...f, [k]: v }));
@@ -1050,50 +1026,6 @@ function DriverProfileEditor({ user, profile, refresh, onClose }) {
       : [...selectedSkills, skill];
 
     change("skills", updated.join(", "));
-  };
-
-  const handleDeleteProfile = async () => {
-    if (!window.confirm("আপনি কি আপনার ড্রাইভার প্রোফাইল তথ্য ডিলিট করতে চান?")) return;
-
-    setDeleting(true);
-    setMsg("");
-    setError(false);
-
-    try {
-      const { error: de } = await supabase
-        .from("driver_details")
-        .delete()
-        .eq("driver_id", user.id);
-
-      if (de) throw de;
-
-      const { error: pe } = await supabase
-        .from("profiles")
-        .update({
-          address: null,
-          bio: null,
-          photo_path: null
-        })
-        .eq("id", user.id);
-
-      if (pe) throw pe;
-
-      setForm({
-        ...emptyForm,
-        full_name: profile?.full_name || "",
-        phone: profile?.phone || ""
-      });
-      setPhoto(null);
-      setCv(null);
-      setLic(null);
-      setMsg("ড্রাইভার প্রোফাইল ডিলিট করা হয়েছে।");
-      await refresh();
-    } catch (e) {
-      setMsg(e.message || "প্রোফাইল ডিলিট করা যায়নি");
-      setError(true);
-    } finally {
-      setDeleting(false);
-    }
   };
 
   const save = async e => {
@@ -1177,14 +1109,7 @@ function DriverProfileEditor({ user, profile, refresh, onClose }) {
     <form onSubmit={save}>
       <Panel
         title="প্রোফাইল এডিট"
-        right={
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <Btn tone="red" onClick={handleDeleteProfile} disabled={deleting}>
-              <Trash2 size={15} /> {deleting ? "ডিলিট হচ্ছে..." : "প্রোফাইল ডিলিট"}
-            </Btn>
-            <Btn tone="light" onClick={onClose}>বন্ধ করুন</Btn>
-          </div>
-        }
+        right={<Btn tone="light" onClick={onClose}>বন্ধ করুন</Btn>}
       >
         <div style={formGrid}>
           <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
@@ -1287,25 +1212,31 @@ function DriverProfileEditor({ user, profile, refresh, onClose }) {
   );
 }
 
-/* ---------------- DRIVER DASHBOARD (NEW JOBS FIRST + EDIT BUTTON) ---------------- */
+/* ---------------- DRIVER DASHBOARD (ONE-LINE TABS + MY ID + PHOTO CHANGE + CORNER DELETE) ---------------- */
 
 function DriverDashboard({ user, profile, refresh }) {
+  const [activeTab, setActiveTab] = useState("jobs");
   const [newJobs, setNewJobs] = useState([]);
   const [newDuties, setNewDuties] = useState([]);
   const [apps, setApps] = useState([]);
   const [offers, setOffers] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [detailsData, setDetailsData] = useState(null);
   const [msg, setMsg] = useState("");
-  const [showProfileEditor, setShowProfileEditor] = useState(false);
-  const editorRef = useRef(null);
+  const [msgErr, setMsgErr] = useState(false);
+  const [showEditor, setShowEditor] = useState(false);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [deletingId, setDeletingId] = useState(false);
+  const photoInputRef = useRef(null);
 
   const load = async () => {
-    const [jRes, dRes, a, o, n] = await Promise.all([
+    const [jRes, dRes, a, o, n, dd] = await Promise.all([
       supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
       supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
       supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
       supabase.from("owner_offers").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
+      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("driver_details").select("*").eq("driver_id", user.id).maybeSingle()
     ]);
 
     const jobList = jRes.data || [];
@@ -1313,6 +1244,7 @@ function DriverDashboard({ user, profile, refresh }) {
 
     setNewJobs(jobList);
     setNewDuties(dutyList);
+    setDetailsData(dd.data || null);
 
     const jobMap = new Map(jobList.map(x => [x.id, x]));
     const dutyMap = new Map(dutyList.map(x => [x.id, x]));
@@ -1333,32 +1265,84 @@ function DriverDashboard({ user, profile, refresh }) {
 
   useEffect(() => { load(); }, [user.id]);
 
+  const handlePhotoChange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoUploading(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      const photo_path = await uploadFile("driver-photos", user.id, file, "profile");
+      const { error } = await supabase.from("profiles").upsert({
+        id: user.id,
+        role: "driver",
+        full_name: profile?.full_name || detailsData?.full_name || "ড্রাইভার",
+        photo_path
+      }, { onConflict: "id" });
+      if (error) throw error;
+      setMsg("প্রোফাইল ছবি পরিবর্তন হয়েছে।");
+      await refresh();
+      await load();
+    } catch (err) {
+      setMsg(err.message || "ছবি পরিবর্তন করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setPhotoUploading(false);
+      if (photoInputRef.current) photoInputRef.current.value = "";
+    }
+  };
+
+  const handleDeleteId = async () => {
+    if (!window.confirm("আপনি কি আপনার ড্রাইভার আইডি প্রোফাইল ডিলিট করতে চান?")) return;
+    setDeletingId(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      const { error: de } = await supabase.from("driver_details").delete().eq("driver_id", user.id);
+      if (de) throw de;
+      const { error: pe } = await supabase.from("profiles").update({
+        address: null,
+        bio: null,
+        photo_path: null
+      }).eq("id", user.id);
+      if (pe) throw pe;
+      setMsg("ড্রাইভার আইডি প্রোফাইল ডিলিট করা হয়েছে।");
+      await refresh();
+      await load();
+    } catch (err) {
+      setMsg(err.message || "আইডি ডিলিট করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setDeletingId(false);
+    }
+  };
+
   const applyPost = async (listingType, id) => {
     setMsg("");
+    setMsgErr(false);
     const { error } = await supabase.from("applications").insert({
       listing_type: listingType,
       listing_id: id,
       driver_id: user.id,
       message: ""
     });
-    if (error?.code === "23505") setMsg("আপনি ইতিমধ্যে এই পোস্টে আবেদন করেছেন।");
-    else if (error) setMsg(error.message);
-    else {
+    if (error?.code === "23505") {
+      setMsg("আপনি ইতিমধ্যে এই পোস্টে আবেদন করেছেন।");
+      setMsgErr(true);
+    } else if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
       setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
+      setMsgErr(false);
       load();
     }
-  };
-
-  const openProfileEdit = () => {
-    setShowProfileEditor(true);
-    setTimeout(() => {
-      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
   };
 
   const answerOffer = async (id, status) => {
     const { error } = await supabase.from("owner_offers").update({ status }).eq("id", id);
     setMsg(error ? error.message : "আপনার উত্তর পাঠানো হয়েছে।");
+    setMsgErr(!!error);
     load();
   };
 
@@ -1369,6 +1353,7 @@ function DriverDashboard({ user, profile, refresh }) {
       status: "cancelled", cancellation_reason: reason
     }).eq("id", id);
     setMsg(error ? error.message : "আবেদন বাতিল হয়েছে।");
+    setMsgErr(!!error);
     load();
   };
 
@@ -1376,106 +1361,218 @@ function DriverDashboard({ user, profile, refresh }) {
     if (!window.confirm("এই আবেদনটি তালিকা থেকে মুছে ফেলবেন?")) return;
     const { error } = await supabase.from("applications").delete().eq("id", id);
     setMsg(error ? error.message : "আবেদন মুছে ফেলা হয়েছে।");
+    setMsgErr(!!error);
     load();
   };
 
+  const driverTabs = [
+    ["jobs", "নতুন চাকরি"],
+    ["duties", "বদলি ডিউটি"],
+    ["offers", "কাজের অনুরোধ"],
+    ["apps", "আমার আবেদন"],
+    ["notices", "নোটিফিকেশন"],
+    ["myid", "আমার আইডি"]
+  ];
+
+  const driverSkillsText = Array.from(new Set(
+    (detailsData?.skills || "").split(",").map(s => s.trim()).filter(Boolean)
+  )).join(", ");
+
   return <div>
+    {/* ওপরে এক লাইনে সব অপশন */}
     <div style={{
-      display: "flex", justifyContent: "space-between", alignItems: "center",
-      gap: 10, marginBottom: 14, flexWrap: "wrap"
+      display: "flex", gap: 8, overflowX: "auto", whiteSpace: "nowrap",
+      paddingBottom: 6, marginBottom: 14, scrollbarWidth: "thin"
     }}>
-      <span style={{ color: C.muted, fontWeight: 700 }}>
-        {profile?.full_name || "ড্রাইভার"}
-      </span>
-      <Btn tone="light" onClick={openProfileEdit}>
-        <Pencil size={15} /> প্রোফাইল এডিট
-      </Btn>
+      {driverTabs.map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => { setActiveTab(key); setShowEditor(false); }}
+          style={{
+            padding: "9px 13px", borderRadius: 9, flexShrink: 0,
+            border: `1px solid ${C.border}`,
+            background: activeTab === key ? C.navy : "#fff",
+            color: activeTab === key ? "#fff" : C.navy,
+            fontWeight: 700, fontSize: 14, cursor: "pointer"
+          }}
+        >
+          {label}
+        </button>
+      ))}
     </div>
 
-    <Notice text={msg} />
+    <Notice text={msg} error={msgErr} />
 
-    {showProfileEditor && (
-      <div ref={editorRef}>
-        <DriverProfileEditor
-          user={user}
-          profile={profile}
-          refresh={refresh}
-          onClose={() => setShowProfileEditor(false)}
-        />
-      </div>
+    {activeTab === "jobs" && (
+      <Panel title="নতুন চাকরি">
+        {newJobs.length ? (
+          <div style={cardsGrid}>
+            {newJobs.map(x => (
+              <article key={x.id} style={cardStyle}>
+                <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
+                <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
+                <p>বেতন: <b>{money(x.salary)}</b></p>
+                {x.description && <p>{x.description}</p>}
+                <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
+              </article>
+            ))}
+          </div>
+        ) : "নতুন কোনো চাকরি নেই।"}
+      </Panel>
     )}
 
-    <Panel title="নতুন চাকরি">
-      {newJobs.length ? (
-        <div style={cardsGrid}>
-          {newJobs.map(x => (
-            <article key={x.id} style={cardStyle}>
-              <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
-              <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
-              <p>বেতন: <b>{money(x.salary)}</b></p>
-              {x.description && <p>{x.description}</p>}
-              <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
-            </article>
-          ))}
-        </div>
-      ) : "নতুন কোনো চাকরি নেই।"}
-    </Panel>
+    {activeTab === "duties" && (
+      <Panel title="নতুন বদলি ডিউটি">
+        {newDuties.length ? (
+          <div style={cardsGrid}>
+            {newDuties.map(x => (
+              <article key={x.id} style={cardStyle}>
+                <h3>{x.vehicle_type || "গাড়ি"} বদলি ডিউটি</h3>
+                <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
+                {x.destination && <p>গন্তব্য: {x.destination}</p>}
+                {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+                <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
+                {x.details && <p>{x.details}</p>}
+                <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
+              </article>
+            ))}
+          </div>
+        ) : "নতুন কোনো বদলি ডিউটি নেই।"}
+      </Panel>
+    )}
 
-    <Panel title="নতুন বদলি ডিউটি">
-      {newDuties.length ? (
-        <div style={cardsGrid}>
-          {newDuties.map(x => (
-            <article key={x.id} style={cardStyle}>
-              <h3>{x.vehicle_type || "গাড়ি"} বদলি ডিউটি</h3>
-              <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
-              {x.destination && <p>গন্তব্য: {x.destination}</p>}
-              {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
-              <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
-              {x.details && <p>{x.details}</p>}
-              <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
-            </article>
-          ))}
-        </div>
-      ) : "নতুন কোনো বদলি ডিউটি নেই।"}
-    </Panel>
+    {activeTab === "offers" && (
+      <Panel title="মালিকের কাজের অনুরোধ">
+        {offers.length ? offers.map(o => <div key={o.id} style={listRow}>
+          <div>
+            <b>{o.title}</b>
+            <p>{o.vehicle_type} · {o.work_type} · {o.location}</p>
+            <p>প্রস্তাবিত বেতন: {money(o.proposed_pay)} · অবস্থা: {o.status}</p>
+            <small>{o.details}</small>
+          </div>
+          {o.status === "pending" && <div style={{ display: "flex", gap: 7 }}>
+            <Btn onClick={() => answerOffer(o.id, "accepted")}><CheckCircle size={15} /> গ্রহণ</Btn>
+            <Btn tone="red" onClick={() => answerOffer(o.id, "rejected")}><XCircle size={15} /> প্রত্যাখ্যান</Btn>
+          </div>}
+        </div>) : "এখনো কোনো অনুরোধ আসেনি।"}
+      </Panel>
+    )}
 
-    <Panel title="মালিকের কাজের অনুরোধ">
-      {offers.length ? offers.map(o => <div key={o.id} style={listRow}>
-        <div>
-          <b>{o.title}</b>
-          <p>{o.vehicle_type} · {o.work_type} · {o.location}</p>
-          <p>প্রস্তাবিত বেতন: {money(o.proposed_pay)} · অবস্থা: {o.status}</p>
-          <small>{o.details}</small>
-        </div>
-        {o.status === "pending" && <div style={{ display: "flex", gap: 7 }}>
-          <Btn onClick={() => answerOffer(o.id, "accepted")}><CheckCircle size={15} /> গ্রহণ</Btn>
-          <Btn tone="red" onClick={() => answerOffer(o.id, "rejected")}><XCircle size={15} /> প্রত্যাখ্যান</Btn>
-        </div>}
-      </div>) : "এখনো কোনো অনুরোধ আসেনি।"}
-    </Panel>
+    {activeTab === "apps" && (
+      <Panel title="আমার আবেদন">
+        {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
+          <div>
+            <b>
+              {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
+              {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
+            </b>
+            <p>অবস্থা: {a.status}</p>
+            {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
+          </div>
+          <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+            {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
+            <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
+          </div>
+        </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
+      </Panel>
+    )}
 
-    <Panel title="আমার আবেদন">
-      {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
-        <div>
-          <b>
-            {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
-            {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
-          </b>
-          <p>অবস্থা: {a.status}</p>
-          {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
-        </div>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
-          <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
-        </div>
-      </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
-    </Panel>
+    {activeTab === "notices" && (
+      <Panel title="নোটিফিকেশন">
+        {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
+          <div><b>{n.title}</b><p>{n.message}</p></div>
+        </div>) : "নতুন নোটিফিকেশন নেই।"}
+      </Panel>
+    )}
 
-    <Panel title="নোটিফিকেশন">
-      {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
-        <div><b>{n.title}</b><p>{n.message}</p></div>
-      </div>) : "নতুন নোটিফিকেশন নেই।"}
-    </Panel>
+    {activeTab === "myid" && (
+      <>
+        <Panel
+          title="আমার আইডি"
+          right={
+            <Btn tone="light" onClick={() => setShowEditor(v => !v)}>
+              <Pencil size={15} /> {showEditor ? "এডিট বন্ধ করুন" : "প্রোফাইল এডিট"}
+            </Btn>
+          }
+          style={{ position: "relative", paddingBottom: 56 }}
+        >
+          <p style={{ color: C.muted, marginTop: 0, fontSize: 13 }}>
+            শুধু ড্রাইভারের প্রকাশ্য তথ্য দেখানো হবে। ব্যক্তিগত তথ্য অনুমতি ছাড়া প্রকাশ করা হবে না।
+          </p>
+
+          <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+              {profile?.photo_path ? (
+                <img
+                  src={publicPhoto(profile.photo_path)}
+                  alt="ড্রাইভার"
+                  style={{ width: 78, height: 78, borderRadius: "50%", objectFit: "cover", border: `2px solid ${C.border}` }}
+                />
+              ) : (
+                <div style={{
+                  width: 78, height: 78, borderRadius: "50%", background: C.pale,
+                  display: "grid", placeItems: "center", color: C.navy, fontWeight: 800
+                }}>
+                  ছবি নেই
+                </div>
+              )}
+
+              <div>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoChange}
+                  style={{ display: "none" }}
+                />
+                <Btn
+                  tone="light"
+                  disabled={photoUploading}
+                  onClick={() => photoInputRef.current?.click()}
+                  style={{ padding: "8px 12px", fontSize: 13 }}
+                >
+                  <Camera size={15} /> {photoUploading ? "ছবি বদলানো হচ্ছে..." : "ছবি পরিবর্তন করুন"}
+                </Btn>
+              </div>
+            </div>
+
+            <h3 style={{ margin: "6px 0 0", color: C.navy }}>
+              {profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}
+            </h3>
+            <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
+            <p style={{ margin: 0 }}>{driverSkillsText || "দক্ষতা উল্লেখ নেই"}</p>
+            <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
+          </div>
+
+          {/* কার্ডের ঠিক এক কোণে আইডি ডিলিট বাটন */}
+          <button
+            type="button"
+            disabled={deletingId}
+            onClick={handleDeleteId}
+            style={{
+              position: "absolute", right: 14, bottom: 14,
+              background: C.red, color: "#fff", border: 0,
+              borderRadius: 8, padding: "8px 12px", fontWeight: 700,
+              fontSize: 13, cursor: deletingId ? "not-allowed" : "pointer",
+              display: "inline-flex", alignItems: "center", gap: 6
+            }}
+          >
+            <Trash2 size={14} /> {deletingId ? "ডিলিট হচ্ছে..." : "আইডি ডিলিট"}
+          </button>
+        </Panel>
+
+        {showEditor && (
+          <DriverProfileEditor
+            user={user}
+            profile={profile}
+            detailsData={detailsData}
+            refresh={async () => { await refresh(); await load(); }}
+            onClose={() => setShowEditor(false)}
+          />
+        )}
+      </>
+    )}
   </div>;
 }
 
@@ -1653,11 +1750,11 @@ function OwnerDashboard({ user, profile }) {
 
   return <div>
     <Panel title="মালিকের ড্যাশবোর্ড" right={<span style={{ color: C.muted }}>{profile?.full_name || "মালিক"}</span>}>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 8, overflowX: "auto", whiteSpace: "nowrap", paddingBottom: 4 }}>
         {tabs.map(([v, l]) => <button key={v} onClick={() => setTab(v)} style={{
           padding: "9px 12px", borderRadius: 8, border: `1px solid ${C.border}`,
           background: tab === v ? C.navy : "#fff",
-          color: tab === v ? "#fff" : C.navy, fontWeight: 700
+          color: tab === v ? "#fff" : C.navy, fontWeight: 700, flexShrink: 0
         }}>{l}</button>)}
       </div>
     </Panel>

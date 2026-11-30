@@ -1,4 +1,728 @@
-<select value={role} onChange={e => setRole(e.target.value)} style={inputStyle}>
+import React, { useEffect, useState } from "react";
+import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
+import {
+  Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
+  LogOut, Trash2, Pencil, FileText, CheckCircle, XCircle,
+  Phone, CalendarClock
+} from "lucide-react";
+import { supabase, isSupabaseConfigured } from "./supabase";
+
+const C = {
+  navy: "#082F61", navy2: "#0755A0", pale: "#E8F4FF",
+  border: "#D5E6F5", muted: "#647B91", red: "#B42318",
+  white: "#FFFFFF", bg: "#F3F8FE", green: "#087B4B"
+};
+
+function Btn({ children, onClick, type = "button", disabled = false, tone = "navy" }) {
+  return <button type={type} disabled={disabled} onClick={onClick} style={{
+    border: tone === "light" ? `1px solid ${C.border}` : 0,
+    background: tone === "red" ? C.red : tone === "light" ? "#fff" : C.navy,
+    color: tone === "light" ? C.navy : "#fff",
+    borderRadius: 10, padding: "10px 14px", fontWeight: 700,
+    cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .55 : 1,
+    display: "inline-flex", gap: 7, alignItems: "center", justifyContent: "center"
+  }}>{children}</button>;
+}
+
+function Field({ label, as, ...props }) {
+  const style = {
+    padding: 11, border: `1px solid ${C.border}`, borderRadius: 9,
+    font: "inherit", minWidth: 0, width: "100%", boxSizing: "border-box"
+  };
+  return <label style={{ display: "grid", gap: 5, fontSize: 14, fontWeight: 600, color: C.navy }}>
+    {label}
+    {as === "textarea"
+      ? <textarea {...props} style={{ ...style, minHeight: 85, ...props.style }} />
+      : <input {...props} style={{ ...style, ...props.style }} />}
+  </label>;
+}
+
+function SelectField({ label, options, ...props }) {
+  return <label style={{ display: "grid", gap: 5, fontSize: 14, fontWeight: 600, color: C.navy }}>
+    {label}
+    <select {...props} style={{
+      padding: 11, border: `1px solid ${C.border}`, borderRadius: 9,
+      font: "inherit", background: "#fff", width: "100%"
+    }}>
+      {options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
+    </select>
+  </label>;
+}
+
+function Panel({ title, children, right }) {
+  return <section style={{
+    background: "#fff", border: `1px solid ${C.border}`,
+    borderRadius: 15, padding: 16, marginBottom: 16
+  }}>
+    <div style={{
+      display: "flex", justifyContent: "space-between", alignItems: "center",
+      gap: 10, marginBottom: 13, flexWrap: "wrap"
+    }}>
+      <h2 style={{ fontSize: 19, margin: 0, color: C.navy }}>{title}</h2>
+      {right}
+    </div>
+    {children}
+  </section>;
+}
+
+function Notice({ text, error }) {
+  if (!text) return null;
+  return <div style={{
+    padding: 11, borderRadius: 9, margin: "10px 0",
+    background: error ? "#fff0ef" : C.pale,
+    color: error ? C.red : C.navy
+  }}>{text}</div>;
+}
+
+function money(v) {
+  return v === null || v === undefined || v === ""
+    ? "আলোচনা সাপেক্ষ" : `৳${v}`;
+}
+
+function publicPhoto(path) {
+  if (!path) return "";
+  return supabase.storage.from("driver-photos").getPublicUrl(path).data.publicUrl;
+}
+
+async function uploadFile(bucket, userId, file, prefix) {
+  if (!file) return null;
+  const ext = file.name.split(".").pop() || "file";
+  const path = `${userId}/${prefix}-${Date.now()}.${ext}`;
+  const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true });
+  if (error) throw error;
+  return path;
+}
+
+function Header({ user, role, signOut }) {
+  const [open, setOpen] = useState(false);
+
+  return <header style={{
+    background: "#fff", position: "relative", zIndex: 10,
+    boxShadow: "0 2px 10px #082f5510"
+  }}>
+    <div style={{ background: "#07366B", color: "#fff", fontSize: 13 }}>
+      <div style={{
+        maxWidth: 1200, margin: "auto", padding: "8px 22px",
+        display: "flex", justifyContent: "space-between",
+        alignItems: "center", gap: 12, flexWrap: "wrap"
+      }}>
+        <div style={{ display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
+          <span><MapPin size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />চট্টগ্রাম,শহর</span>
+          <span><Phone size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />+88 01401314095</span>
+        </div>
+        <span><Clock3 size={14} style={{ verticalAlign: "middle", marginRight: 5 }} />ওয়েবসাইট সমস্যা হলে যোগাযোগ সকাল ৮টা - রাত ১০টা</span>
+      </div>
+    </div>
+
+    <div style={{
+      maxWidth: 1200, margin: "auto", padding: "12px 22px",
+      display: "flex", alignItems: "center", justifyContent: "space-between",
+      gap: 15, flexWrap: "wrap"
+    }}>
+      <Link to="/" style={{
+        display: "flex", alignItems: "center", gap: 12,
+        textDecoration: "none", color: "#07366B", minWidth: 245
+      }}>
+        <span style={{
+          width: 122, height: 72, display: "grid", placeItems: "center",
+          position: "relative", color: "#0755A0"
+        }}>
+          <CarFront size={78} strokeWidth={1.8} />
+          <b style={{
+            position: "absolute", bottom: 0, fontSize: 12,
+            letterSpacing: 2, background: "#fff", padding: "0 5px"
+          }}>CDB</b>
+        </span>
+        <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.08 }}>
+          Chattogram<br />Driver Bazar BD
+          <small style={{ display: "block", fontSize: 12, marginTop: 5 }}>
+            চালক ও গাড়ির মালিকের এক প্লাটফর্মে
+          </small>
+        </span>
+      </Link>
+
+      <button onClick={() => setOpen(!open)} style={{
+        display: "none", border: 0, background: "#EAF4FF",
+        color: "#07366B", padding: 10, borderRadius: 9
+      }} className="cdb-menu"><Menu /></button>
+
+      <nav className={`cdb-nav ${open ? "open" : ""}`} style={{
+        display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap"
+      }}>
+        <NavLink to="/" style={({ isActive }) => ({
+          ...navStyle({ isActive }), background: isActive ? "#0865B8" : "transparent",
+          color: isActive ? "#fff" : "#152B45", padding: "12px 17px",
+          borderRadius: 10, boxShadow: isActive ? "0 3px 9px #0755a033" : "none"
+        })}>⌂ হোম</NavLink>
+        <NavLink to="/drivers" style={navStyle}>ড্রাইভার খুঁজুন</NavLink>
+        <NavLink to="/jobs" style={navStyle}>ড্রাইভার চাকরি</NavLink>
+        <NavLink to="/duties" style={navStyle}>বদলি ডিউটি</NavLink>
+        {user && <NavLink to="/dashboard" style={navStyle}>ড্যাশবোর্ড</NavLink>}
+        {!user
+          ? <>
+              <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ লগইন</Link>
+              <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>রেজিস্ট্রেশন</Link>
+            </>
+          : <button onClick={signOut} style={plainBtn}><LogOut size={16} /> লগআউট</button>}
+      </nav>
+    </div>
+
+    <style>{`@media(max-width:760px){.cdb-menu{display:block!important}.cdb-nav{width:100%;gap:9px!important;justify-content:center}.cdb-nav a{font-size:13px}}`}</style>
+  </header>;
+}
+
+const navStyle = ({ isActive }) => ({
+  textDecoration: "none", color: isActive ? C.navy2 : C.muted, fontWeight: 800
+});
+const plainBtn = {
+  border: 0, background: "none", color: C.navy, fontWeight: 800,
+  cursor: "pointer", display: "flex", alignItems: "center", gap: 5
+};
+const smallReg = {
+  textDecoration: "none", fontSize: 12, fontWeight: 800, color: C.navy,
+  background: C.pale, border: `1px solid ${C.border}`,
+  padding: "7px 9px", borderRadius: 8
+};
+
+function Home() {
+  const actions = [
+    { to: "/drivers", icon: <Search size={39} />, title: "অভিজ্ঞ ড্রাইভার খুঁজুন", desc: "অভিজ্ঞ ও দক্ষ ড্রাইভারের প্রোফাইল দেখুন", cta: "এখনই দেখুন" },
+    { to: "/jobs", icon: <BriefcaseBusiness size={39} />, title: "ড্রাইভার চাকরি", desc: "চট্টগ্রাম জেলার চাকরির বিজ্ঞাপন দেখুন", cta: "চাকরি দেখুন" },
+    { to: "/duties", icon: <CalendarClock size={39} />, title: "বদলি ডিউটি পোস্ট", desc: "অস্থায়ী ও দৈনিক ডিউটি খুঁজুন", cta: "ডিউটি দেখুন" },
+    { to: "/guest-job", icon: <FileText size={39} />, title: "রেজিস্ট্রেশন ছাড়া মালিকের চাকরি পোস্ট", desc: "মালিকের তথ্য যাচাই করে চাকরির পোস্টের আবেদন দিন", cta: "এখনই পোস্ট করুন" }
+  ];
+
+  return <div style={{
+    background: "linear-gradient(180deg,#F1F8FF 0%,#FFFFFF 65%,#EAF5FF 100%)",
+    paddingBottom: 0
+  }}>
+    <section className="cdb-hero" style={{
+      maxWidth: 1440, margin: "0 auto", position: "relative", overflow: "hidden",
+      minHeight: 590, display: "flex", alignItems: "center", padding: "35px 3.2%",
+      backgroundColor: "#E8F5FF",
+      backgroundImage: `linear-gradient(90deg,rgba(235,247,255,.98) 0%,rgba(235,247,255,.93) 36%,rgba(235,247,255,.38) 54%,rgba(235,247,255,0) 72%),url('${import.meta.env.BASE_URL}cdb-hero.png')`,
+      backgroundSize: "cover", backgroundPosition: "center",
+      borderRadius: "0 0 22px 22px"
+    }}>
+      <div style={{ width: "52%", maxWidth: 670, position: "relative", zIndex: 1 }}>
+        <h2 style={{
+          fontSize: "clamp(21px,2.4vw,31px)", lineHeight: 1.3,
+          color: "#0B315E", fontWeight: 900, margin: "0 0 12px"
+        }}>চট্টগ্রাম জেলার চালক ও গাড়ির<br />মালিকের জন্য নির্ভরযোগ্য প্ল্যাটফর্ম</h2>
+
+        <h1 style={{
+          fontSize: "clamp(39px,5.2vw,76px)", lineHeight: 1.02,
+          letterSpacing: -2, color: "#082D5D", fontWeight: 950, margin: "0 0 16px"
+        }}>Chattogram<br />Driver Bazar BD</h1>
+
+        <div style={{
+          display: "inline-block", background: "linear-gradient(90deg,#086CC4,#07519A)",
+          color: "#fff", fontSize: "clamp(17px,2vw,25px)", fontWeight: 900,
+          padding: "8px 20px", margin: "0 0 14px", borderRadius: "0 25px 25px 0"
+        }}>আপনার প্রয়োজনের ড্রাইভার ও চাকরি খুঁজুন</div>
+
+        <div style={{
+          display: "grid", gap: 7, color: "#152D49",
+          fontSize: "clamp(15px,1.5vw,19px)", fontWeight: 700, marginBottom: 20
+        }}>
+          <span>🟢 অভিজ্ঞ ড্রাইভার খুঁজুন</span>
+          <span>🟢 ড্রাইভার চাকরির সুযোগ</span>
+          <span>🟢 বদলি ডিউটি পোস্ট</span>
+          <span>🟢 মালিক ও চালকের সরাসরি যোগাযোগ</span>
+        </div>
+
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <Link to="/drivers" style={{
+            background: "#07396F", color: "#fff", textDecoration: "none",
+            padding: "13px 23px", borderRadius: 30, fontWeight: 900,
+            fontSize: 17, display: "inline-flex", alignItems: "center",
+            gap: 9, boxShadow: "0 4px 10px #082f5530"
+          }}><Search size={20} /> ড্রাইভার খুঁজুন</Link>
+
+          <Link to="/jobs" style={{
+            background: "#F8FCFF", color: "#07396F", textDecoration: "none",
+            padding: "12px 23px", borderRadius: 30, fontWeight: 900,
+            fontSize: 17, border: "2px solid #0A4D8A",
+            display: "inline-flex", alignItems: "center", gap: 9
+          }}><BriefcaseBusiness size={20} /> চাকরি দেখুন</Link>
+        </div>
+      </div>
+    </section>
+
+    <section style={{ maxWidth: 1200, margin: "0 auto", padding: "18px 22px 28px" }}>
+      <div style={{
+        display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 13
+      }} className="cdb-services">
+        {actions.map(a => <Link key={a.to} to={a.to} style={{
+          textDecoration: "none", background: "#fff", border: "1px solid #D8E8F7",
+          borderRadius: 19, padding: "19px 13px 17px", minHeight: 280,
+          display: "flex", flexDirection: "column", alignItems: "center",
+          justifyContent: "space-between", gap: 9, textAlign: "center",
+          color: "#092F61", boxShadow: "0 5px 14px #123c6018"
+        }}>
+          <span style={{
+            width: 92, height: 92, borderRadius: "50%", background: "#D9EEFF",
+            display: "grid", placeItems: "center", color: "#0755A0"
+          }}>{a.icon}</span>
+          <b style={{ fontSize: 21, lineHeight: 1.35 }}>{a.title}</b>
+          <span style={{ fontSize: 16, color: "#25384E", lineHeight: 1.5 }}>{a.desc}</span>
+          <span style={{
+            background: "#07396F", color: "#fff", padding: "10px 19px",
+            borderRadius: 25, fontSize: 15, fontWeight: 900, minWidth: 145
+          }}>{a.cta}　→</span>
+        </Link>)}
+      </div>
+    </section>
+
+    <style>{`@media(max-width:850px){.cdb-hero{min-height:520px!important;background-position:58% center!important}.cdb-services{grid-template-columns:repeat(2,minmax(0,1fr))!important}.cdb-services a{min-height:235px!important}}@media(max-width:560px){.cdb-hero{min-height:620px!important;align-items:flex-start!important;padding:25px 18px!important;background-image:linear-gradient(180deg,rgba(235,247,255,.98) 0%,rgba(235,247,255,.94) 43%,rgba(235,247,255,.1) 100%),url('${import.meta.env.BASE_URL}cdb-hero.png')!important;background-position:60% center!important}.cdb-hero>div{width:100%!important}.cdb-services{gap:10px!important}.cdb-services a{padding:14px 8px!important;min-height:225px!important}.cdb-services b{font-size:16px!important}.cdb-services span:nth-child(3){font-size:13px!important}.cdb-services span:first-child{width:66px!important;height:66px!important}.cdb-services span:first-child svg{width:30px!important;height:30px!important}}`}</style>
+  </div>;
+}
+
+function Footer() {
+  return <footer style={{
+    background: "linear-gradient(180deg,#087BCF 0%,#07366B 20%,#062C58 100%)",
+    color: "#fff", padding: "32px 20px 25px", textAlign: "center",
+    borderTop: "7px solid #35B7F4", marginTop: "auto", flexShrink: 0
+  }}>
+    <div style={{
+      maxWidth: 1100, margin: "auto", display: "flex",
+      justifyContent: "space-between", alignItems: "center",
+      gap: 20, flexWrap: "wrap"
+    }}>
+      <CarFront size={76} strokeWidth={1.4} />
+      <div>
+        <div style={{ fontSize: 20, fontWeight: 900 }}>© Chattogram Driver Bazar BD · চট্টগ্রাম জেলা</div>
+        <div style={{ fontSize: 17, marginTop: 8 }}>বিশ্বস্ত সংযোগ, নিরাপদ ভবিষ্যৎ</div>
+      </div>
+      <div style={{ fontSize: 45 }}>🌉</div>
+    </div>
+  </footer>;
+}
+
+/* ---------------- AUTH: LOGIN, REGISTRATION AND OTP RESET ---------------- */
+
+function Auth({ mode, refresh }) {
+  const nav = useNavigate();
+  const params = new URLSearchParams(window.location.hash.split("?")[1] || window.location.search);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [role, setRole] = useState(params.get("role") === "owner" ? "owner" : "driver");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  // forgotStep: email -> otp -> password
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotStep, setForgotStep] = useState("email");
+  const [otp, setOtp] = useState("");
+  const [resetSending, setResetSending] = useState(false);
+
+  const isRegister = mode === "register";
+
+  const passwordChecks = [
+    { label: "কমপক্ষে ৮ অক্ষর", ok: password.length >= 8 },
+    { label: "একটি বড় হাতের ইংরেজি অক্ষর", ok: /[A-Z]/.test(password) },
+    { label: "একটি ছোট হাতের ইংরেজি অক্ষর", ok: /[a-z]/.test(password) },
+    { label: "একটি সংখ্যা", ok: /[0-9]/.test(password) }
+  ];
+  const passwordStrong = passwordChecks.every(x => x.ok);
+
+  const friendlyError = message => {
+    const m = (message || "").toLowerCase();
+    if (m.includes("invalid login credentials")) return "ইমেইল অথবা পাসওয়ার্ড ভুল হয়েছে। আবার পরীক্ষা করুন।";
+    if (m.includes("email not confirmed")) return "আপনার ইমেইল এখনো যাচাই করা হয়নি। ইনবক্স থেকে ইমেইল যাচাই করুন।";
+    if (m.includes("already registered") || m.includes("already been registered")) return "এই ইমেইল দিয়ে আগে থেকেই অ্যাকাউন্ট খোলা আছে।";
+    if (m.includes("invalid email")) return "সঠিক ইমেইল ঠিকানা লিখুন।";
+    if (m.includes("rate limit")) return "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।";
+    if (m.includes("network") || m.includes("fetch")) return "ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।";
+    if (m.includes("token") || m.includes("otp")) return "কোডটি ভুল অথবা মেয়াদ শেষ হয়েছে। নতুন কোড নিয়ে আবার চেষ্টা করুন।";
+    if (m.includes("password")) return "পাসওয়ার্ড গ্রহণ করা যায়নি। পাসওয়ার্ডের নিয়মগুলো পরীক্ষা করুন।";
+    return message || "দুঃখিত, একটি সমস্যা হয়েছে। আবার চেষ্টা করুন।";
+  };
+// ধাপ ১: ইমেইলে রিসেট OTP পাঠানো
+// ইমেইলে পাসওয়ার্ড রিসেট OTP পাঠানো
+const sendResetCode = async e => {
+  e.preventDefault();
+  setMsg("");
+  setErr(false);
+
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (!cleanEmail) {
+    setMsg("আপনার Gmail ঠিকানা লিখুন।");
+    setErr(true);
+    return;
+  }
+
+  if (!isSupabaseConfigured) {
+    setMsg("Supabase কনফিগার করা নেই।");
+    setErr(true);
+    return;
+  }
+
+  setResetSending(true);
+
+  try {
+    const { data, error } =
+      await supabase.auth.resetPasswordForEmail(cleanEmail);
+
+    console.log("Supabase reset response:", data);
+    console.log("Supabase reset error:", error);
+
+    if (error) throw error;
+
+    setForgotStep("otp");
+    setMsg("অনুরোধ পাঠানো হয়েছে। Inbox এবং Spam পরীক্ষা করুন।");
+    setErr(false);
+
+  } catch (e) {
+    console.error("RESET ERROR DETAILS:", e);
+
+    const details = [
+      e?.message,
+      e?.code,
+      e?.status,
+      e?.name
+    ].filter(Boolean).join(" | ");
+
+    setMsg(
+      details
+        ? "Supabase Error: " + details
+        : "অজানা সমস্যা হয়েছে। Supabase-এর Error পাওয়া যায়নি।"
+    );
+
+    setErr(true);
+
+  } finally {
+    setResetSending(false);
+  }
+};
+// ধাপ ২: ইমেইলের OTP যাচাই
+  const verifyResetCode = async e => {
+    e.preventDefault();
+    setMsg("");
+    setErr(false);
+    
+    if (!/^\d{6,10}$/.test(otp.trim())) {
+  setMsg("ইমেইলে পাওয়া সম্পূর্ণ কোডটি লিখুন।");
+      setErr(true);
+      return;
+    }
+
+    setResetSending(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: otp.trim(),
+        type: "recovery"
+      });
+      if (error) throw error;
+
+      setForgotStep("password");
+      setPassword("");
+      setConfirmPassword("");
+      setMsg("কোড সঠিক। এখন নতুন পাসওয়ার্ড সেট করুন।");
+    } catch (e) {
+      setMsg(friendlyError(e.message));
+      setErr(true);
+    } finally {
+      setResetSending(false);
+    }
+  };
+
+  // ধাপ ৩: নতুন পাসওয়ার্ড সংরক্ষণ
+  const saveNewPassword = async e => {
+    e.preventDefault();
+    setMsg("");
+    setErr(false);
+
+    if (!passwordStrong) {
+      setMsg("পাসওয়ার্ডের সব শর্ত পূরণ করুন।");
+      setErr(true);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setMsg("দুইবার দেওয়া পাসওয়ার্ড মিলছে না।");
+      setErr(true);
+      return;
+    }
+
+    setResetSending(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+
+      await supabase.auth.signOut();
+      setMsg("আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে। এখন নতুন পাসওয়ার্ড দিয়ে লগইন করুন।");
+      setPassword("");
+      setConfirmPassword("");
+      setOtp("");
+      setForgotMode(false);
+      setForgotStep("email");
+      nav("/login");
+    } catch (e) {
+      setMsg(friendlyError(e.message));
+      setErr(true);
+    } finally {
+      setResetSending(false);
+    }
+  };
+
+  const submit = async e => {
+    e.preventDefault();
+    setMsg("");
+    setErr(false);
+
+    if (!isSupabaseConfigured) {
+      setMsg("Supabase কনফিগার করা নেই।");
+      setErr(true);
+      return;
+    }
+    if (loading) return;
+
+    if (isRegister) {
+      const cleanPhone = phone.replace(/[\s-]/g, "");
+      const validPhone =
+        /^01[3-9]\d{8}$/.test(cleanPhone) ||
+        /^\+8801[3-9]\d{8}$/.test(cleanPhone) ||
+        /^8801[3-9]\d{8}$/.test(cleanPhone);
+
+      if (!name.trim()) {
+        setMsg("আপনার নাম লিখুন।");
+        setErr(true);
+        return;
+      }
+      if (!validPhone) {
+        setMsg("সঠিক বাংলাদেশের মোবাইল নম্বর লিখুন। যেমন: 01XXXXXXXXX");
+        setErr(true);
+        return;
+      }
+      if (!passwordStrong) {
+        setMsg("পাসওয়ার্ডের সব শর্ত পূরণ করুন।");
+        setErr(true);
+        return;
+      }
+      if (password !== confirmPassword) {
+        setMsg("দুইবার দেওয়া পাসওয়ার্ড মিলছে না।");
+        setErr(true);
+        return;
+      }
+    }
+
+    setLoading(true);
+    try {
+      if (isRegister) {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim().toLowerCase(),
+          password,
+          options: {
+            data: {
+              full_name: name.trim(),
+              phone: phone.trim(),
+              role
+            }
+          }
+        });
+        if (error) throw error;
+
+        if (data.session && data.user) {
+          const { error: pe } = await supabase.from("profiles").upsert({
+            id: data.user.id,
+            role,
+            full_name: name.trim(),
+            phone: phone.trim()
+          }, { onConflict: "id" });
+          if (pe) throw pe;
+        }
+
+        setMsg("অভিনন্দন! রেজিস্ট্রেশন সম্পন্ন হয়েছে। আপনার ইমেইল ইনবক্সে গিয়ে যাচাইয়ের লিংকে ক্লিক করুন। এরপর লগইন করতে পারবেন।");
+        setPassword("");
+        setConfirmPassword("");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password
+        });
+        if (error) throw error;
+        await refresh();
+        nav("/dashboard");
+      }
+    } catch (e) {
+      setMsg(friendlyError(e.message));
+      setErr(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const inputStyle = {
+    width: "100%", padding: 12, border: `1px solid ${C.border}`,
+    borderRadius: 9, fontSize: 15, boxSizing: "border-box",
+    background: "#fff"
+  };
+  const labelStyle = {
+    display: "grid", gap: 6, fontWeight: 600, color: C.navy, fontSize: 14
+  };
+  const toggleStyle = {
+    position: "absolute", right: 10, top: "50%",
+    transform: "translateY(-50%)", border: 0,
+    background: "transparent", color: C.navy,
+    cursor: "pointer", fontWeight: 700
+  };
+
+  // আলাদা পাসওয়ার্ড রিসেট পেজ
+  if (!isRegister && forgotMode) {
+    return <div style={centerPage}>
+      <form
+        onSubmit={
+          forgotStep === "email" ? sendResetCode :
+          forgotStep === "otp" ? verifyResetCode : saveNewPassword
+        }
+        style={authBox}
+      >
+        <h1 style={{ margin: 0, color: C.navy }}>পাসওয়ার্ড রিসেট</h1>
+
+        {forgotStep === "email" && <>
+          <p style={{ margin: 0, color: C.muted, lineHeight: 1.7 }}>
+            আপনার অ্যাকাউন্টে ব্যবহার করা Gmail ঠিকানাটি লিখুন। আমরা সেখানে ৬ সংখ্যার কোড পাঠাব।
+          </p>
+          <label style={labelStyle}>
+            Gmail ঠিকানা
+            <input
+              type="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="example@gmail.com"
+              required
+              style={inputStyle}
+            />
+          </label>
+          <Btn type="submit" disabled={resetSending}>
+            {resetSending ? "কোড পাঠানো হচ্ছে..." : "ওকে — কোড পাঠান"}
+          </Btn>
+        </>}
+
+        {forgotStep === "otp" && <>
+          <p style={{ margin: 0, color: C.muted, lineHeight: 1.7 }}>
+            এই ইমেইলে কোড পাঠানো হয়েছে:
+            <b style={{ display: "block", color: C.navy, overflowWrap: "anywhere" }}>{email}</b>
+            Gmail থেকে পাওয়া ৬ সংখ্যার কোডটি লিখুন।
+          </p>
+          <label style={labelStyle}>
+            ৬ সংখ্যার কোড
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={10}
+              value={otp}
+              onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              placeholder="123456"
+              required
+              style={{ ...inputStyle, letterSpacing: 8, textAlign: "center", fontSize: 22 }}
+            />
+          </label>
+          <Btn type="submit" disabled={resetSending}>
+            {resetSending ? "যাচাই হচ্ছে..." : "ওকে — কোড যাচাই করুন"}
+          </Btn>
+          <Btn tone="light" onClick={() => {
+            setForgotStep("email");
+            setOtp("");
+            setMsg("");
+            setErr(false);
+          }}>অন্য Gmail ব্যবহার করুন</Btn>
+        </>}
+
+        {forgotStep === "password" && <>
+          <p style={{ margin: 0, color: C.muted }}>
+            কোড যাচাই হয়েছে। এখন আপনার নতুন পাসওয়ার্ড লিখুন।
+          </p>
+          <label style={labelStyle}>
+            নতুন পাসওয়ার্ড
+            <div style={{ position: "relative" }}>
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder="নতুন পাসওয়ার্ড"
+                required
+                style={{ ...inputStyle, paddingRight: 75 }}
+              />
+              <button type="button" onClick={() => setShowPassword(!showPassword)}
+                style={toggleStyle}>{showPassword ? "লুকান" : "দেখুন"}</button>
+            </div>
+          </label>
+
+          <div style={{
+            display: "grid", gap: 5, padding: 10,
+            background: "#F3F8FE", borderRadius: 9, fontSize: 12
+          }}>
+            <strong style={{ color: C.navy }}>পাসওয়ার্ডের শর্ত</strong>
+            {passwordChecks.map((x, i) => <div key={i} style={{ color: x.ok ? "#16834A" : "#777" }}>
+              {x.ok ? "✓" : "○"} {x.label}
+            </div>)}
+          </div>
+
+          <label style={labelStyle}>
+            নতুন পাসওয়ার্ড আবার লিখুন
+            <div style={{ position: "relative" }}>
+              <input
+                type={showConfirm ? "text" : "password"}
+                value={confirmPassword}
+                onChange={e => setConfirmPassword(e.target.value)}
+                placeholder="একই পাসওয়ার্ড আবার লিখুন"
+                required
+                style={{ ...inputStyle, paddingRight: 75 }}
+              />
+              <button type="button" onClick={() => setShowConfirm(!showConfirm)}
+                style={toggleStyle}>{showConfirm ? "লুকান" : "দেখুন"}</button>
+            </div>
+          </label>
+          {confirmPassword && <span style={{
+            color: password === confirmPassword ? "#16834A" : "#D32F2F",
+            fontSize: 12
+          }}>
+            {password === confirmPassword ? "✓ পাসওয়ার্ড মিলেছে" : "✕ পাসওয়ার্ড মিলছে না"}
+          </span>}
+          <Btn type="submit" disabled={resetSending}>
+            {resetSending ? "পাসওয়ার্ড পরিবর্তন হচ্ছে..." : "ওকে — পাসওয়ার্ড পরিবর্তন করুন"}
+          </Btn>
+        </>}
+
+        <Notice text={msg} error={err} />
+
+        <button type="button" onClick={() => {
+          setForgotMode(false);
+          setForgotStep("email");
+          setOtp("");
+          setPassword("");
+          setConfirmPassword("");
+          setMsg("");
+          setErr(false);
+        }} style={{
+          border: 0, background: "transparent", color: C.navy2,
+          fontWeight: 700, cursor: "pointer", padding: 6
+        }}>← লগইনে ফিরে যান</button>
+      </form>
+    </div>;
+  }
+
+  return <div style={centerPage}>
+    <form onSubmit={submit} style={authBox}>
+      <h1 style={{ marginTop: 0, color: C.navy }}>
+        {isRegister ? "নতুন অ্যাকাউন্ট" : "লগইন"}
+      </h1>
+
+      {isRegister && <>
+        <label style={labelStyle}>
+          অ্যাকাউন্টের ধরন
+          <select value={role} onChange={e => setRole(e.target.value)} style={inputStyle}>
             <option value="driver">ড্রাইভার</option>
             <option value="owner">গাড়ির মালিক</option>
           </select>
@@ -223,22 +947,12 @@ function DriverSearch() {
 
 function DriverProfile({ user, profile, refresh }) {
   const [form, setForm] = useState({
-    full_name: "",
-    father_name: "",
-    mother_name: "",
-    phone: "",
-    address: "",
-    bio: "",
-    age: "",
-    experience_years: "",
-    license_number: "",
-    license_type: "",
-    skills: "",
-    previous_experience: "",
+    full_name: "", phone: "", address: "", bio: "", age: "",
+    experience_years: "", license_number: "", license_type: "",
+    skills: "", previous_experience: "",
     preferred_work_types: ["permanent", "substitute"],
     availability_status: "available"
   });
-
   const [photo, setPhoto] = useState(null);
   const [cv, setCv] = useState(null);
   const [lic, setLic] = useState(null);
@@ -247,27 +961,10 @@ function DriverProfile({ user, profile, refresh }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (profile) {
-      setForm(f => ({ ...f, ...profile }));
-    }
+    if (profile) setForm(f => ({ ...f, ...profile }));
   }, [profile]);
 
-  const change = (k, v) => {
-    setForm(f => ({ ...f, [k]: v }));
-  };
-
-  const selectedSkills = (form.skills || "")
-    .split(",")
-    .map(x => x.trim())
-    .filter(Boolean);
-
-  const toggleSkill = skill => {
-    const updated = selectedSkills.includes(skill)
-      ? selectedSkills.filter(x => x !== skill)
-      : [...selectedSkills, skill];
-
-    change("skills", updated.join(", "));
-  };
+  const change = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   const save = async e => {
     e.preventDefault();
@@ -277,280 +974,99 @@ function DriverProfile({ user, profile, refresh }) {
 
     try {
       let photo_path = profile?.photo_path || null;
-      let cv_path = profile?.cv_path || null;
-      let license_path = profile?.license_path || null;
+      let cv_path = null;
+      let license_path = null;
 
-      if (photo) {
-        photo_path = await uploadFile(
-          "driver-photos", user.id, photo, "profile"
-        );
-      }
+      if (photo) photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
+      if (cv) cv_path = await uploadFile("driver-private", user.id, cv, "cv");
+      if (lic) license_path = await uploadFile("driver-private", user.id, lic, "license");
 
-      if (cv) {
-        cv_path = await uploadFile(
-          "driver-private", user.id, cv, "cv"
-        );
-      }
-
-      if (lic) {
-        license_path = await uploadFile(
-          "driver-private", user.id, lic, "license"
-        );
-      }
-
-      const { error: pe } = await supabase
-        .from("profiles")
-        .upsert({
-          id: user.id,
-          role: "driver",
-          full_name: form.full_name,
-          phone: form.phone,
-          address: form.address,
-          bio: form.bio,
-          photo_path
-        }, { onConflict: "id" });
-
+      const { error: pe } = await supabase.from("profiles").upsert({
+        id: user.id, role: "driver", full_name: form.full_name,
+        phone: form.phone, address: form.address, bio: form.bio, photo_path
+      }, { onConflict: "id" });
       if (pe) throw pe;
 
       const details = {
         driver_id: user.id,
-        father_name: form.father_name || "",
-        mother_name: form.mother_name || "",
         age: form.age ? Number(form.age) : null,
-        experience_years: form.experience_years
-          ? Number(form.experience_years) : 0,
+        experience_years: form.experience_years ? Number(form.experience_years) : 0,
         license_number: form.license_number,
         license_type: form.license_type,
         skills: form.skills,
         previous_experience: form.previous_experience,
         preferred_work_types: form.preferred_work_types,
         availability_status: form.availability_status,
-        cv_path,
-        license_path
+        ...(cv_path ? { cv_path } : {}),
+        ...(license_path ? { license_path } : {})
       };
 
-      const { error: de } = await supabase
-        .from("driver_details")
-        .upsert(details, { onConflict: "driver_id" });
-
+      const { error: de } = await supabase.from("driver_details").upsert(details, { onConflict: "driver_id" });
       if (de) throw de;
 
-      setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
+      setMsg("প্রোফাইল সংরক্ষণ হয়েছে।");
       await refresh();
-
     } catch (e) {
       setMsg(e.message || "সংরক্ষণ হয়নি");
       setError(true);
     }
-
     setSaving(false);
   };
 
-  const toggleWork = v => {
-    change(
-      "preferred_work_types",
-      (form.preferred_work_types || []).includes(v)
-        ? form.preferred_work_types.filter(x => x !== v)
-        : [...(form.preferred_work_types || []), v]
-    );
-  };
-
-  return (
-    <form onSubmit={save}>
-      <Panel title="ড্রাইভারের প্রোফাইল">
-
-        <div style={formGrid}>
-
-          <Field
-            label="পূর্ণ নাম"
-            value={form.full_name || ""}
-            onChange={e => change("full_name", e.target.value)}
-            required
-          />
-
-          <Field
-            label="পিতার নাম (ঐচ্ছিক)"
-            value={form.father_name || ""}
-            onChange={e => change("father_name", e.target.value)}
-          />
-
-          <Field
-            label="মাতার নাম (ঐচ্ছিক)"
-            value={form.mother_name || ""}
-            onChange={e => change("mother_name", e.target.value)}
-          />
-
-          <Field
-            label="মোবাইল নম্বর"
-            value={form.phone || ""}
-            onChange={e => change("phone", e.target.value)}
-            required
-          />
-
-          <Field
-            label="বয়স"
-            type="number"
-            value={form.age || ""}
-            onChange={e => change("age", e.target.value)}
-          />
-
-          <Field
-            label="অভিজ্ঞতা (বছর)"
-            type="number"
-            value={form.experience_years || ""}
-            onChange={e => change("experience_years", e.target.value)}
-          />
-
-          <Field
-            label="ঠিকানা"
-            value={form.address || ""}
-            onChange={e => change("address", e.target.value)}
-          />
-
-          <SelectField
-            label="কাজের অবস্থা"
-            value={form.availability_status || "available"}
-            onChange={e => change("availability_status", e.target.value)}
-            options={[
-              { value: "available", label: "কাজ খুঁজছি" },
-              { value: "busy", label: "এখন ব্যস্ত" },
-              { value: "unavailable", label: "এখন কাজ চাই না" }
-            ]}
-          />
-
-          <Field
-            label="ড্রাইভিং লাইসেন্স নম্বর"
-            value={form.license_number || ""}
-            onChange={e => change("license_number", e.target.value)}
-          />
-
-          <SelectField
-            label="লাইসেন্সের ধরন"
-            value={form.license_type || ""}
-            onChange={e => change("license_type", e.target.value)}
-            options={[
-              { value: "light", label: "হালকা (Light)" },
-              { value: "medium", label: "মিডিয়াম (Medium)" },
-              { value: "heavy", label: "ভারী (Heavy)" }
-            ]}
-          />
-
-          <Field
-            label="আগের কাজের অভিজ্ঞতা"
-            value={form.previous_experience || ""}
-            onChange={e => change("previous_experience", e.target.value)}
-          />
-
-        </div>
-
-        <div style={{
-          marginTop: 18,
-          padding: 14,
-          border: `1px solid ${C.border}`,
-          borderRadius: 10,
-          background: "#fff"
-        }}>
-          <p style={{
-            fontWeight: 700,
-            color: C.navy,
-            marginTop: 0
-          }}>
-            গাড়ি চালানোর দক্ষতা
-          </p>
-
-          <p style={{ fontSize: 13, color: C.muted }}>
-            আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
-          </p>
-
-          {[
-            "চট্টগ্রাম সিটি",
-            "চট্টগ্রাম–ঢাকা হাইওয়ে",
-            "সিটি, হাইওয়ে ও হিল ট্র্যাক"
-          ].map(skill => (
-            <label key={skill} style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 9,
-              marginBottom: 12,
-              cursor: "pointer"
-            }}>
-              <input
-                type="checkbox"
-                checked={selectedSkills.includes(skill)}
-                onChange={() => toggleSkill(skill)}
-              />
-              <span>{skill}</span>
-            </label>
-          ))}
-        </div>
-
-        <div style={{ marginTop: 12 }}>
-          <Field
-            label="নিজের পরিচিতি"
-            as="textarea"
-            value={form.bio || ""}
-            onChange={e => change("bio", e.target.value)}
-          />
-        </div>
-
-        <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
-
-        <div style={{
-          display: "flex",
-          gap: 14,
-          flexWrap: "wrap"
-        }}>
-          {[
-            ["permanent", "স্থায়ী"],
-            ["substitute", "বিকল্প"],
-            ["part-time", "পার্ট-টাইম"],
-            ["daily", "দৈনিক"],
-            ["weekly", "সাপ্তাহিক"],
-            ["monthly", "মাসিক"]
-          ].map(([v, l]) => (
-            <label key={v}>
-              <input
-                type="checkbox"
-                checked={(form.preferred_work_types || []).includes(v)}
-                onChange={() => toggleWork(v)}
-              />
-              {" "}{l}
-            </label>
-          ))}
-        </div>
-
-        <div style={formGrid}>
-          <Field
-            label="প্রোফাইল ছবি"
-            type="file"
-            accept="image/*"
-            onChange={e => setPhoto(e.target.files[0])}
-          />
-
-          <Field
-            label="CV (PDF)"
-            type="file"
-            accept=".pdf,.doc,.docx"
-            onChange={e => setCv(e.target.files[0])}
-          />
-
-          <Field
-            label="লাইসেন্সের ছবি"
-            type="file"
-            accept="image/*,.pdf"
-            onChange={e => setLic(e.target.files[0])}
-          />
-        </div>
-
-        <Notice text={msg} error={error} />
-
-        <Btn type="submit" disabled={saving}>
-          {saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}
-        </Btn>
-
-      </Panel>
-    </form>
+  const toggleWork = v => change(
+    "preferred_work_types",
+    (form.preferred_work_types || []).includes(v)
+      ? form.preferred_work_types.filter(x => x !== v)
+      : [...(form.preferred_work_types || []), v]
   );
+
+  return <form onSubmit={save}>
+    <Panel title="ড্রাইভারের প্রোফাইল">
+      <div style={formGrid}>
+        <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
+        <Field label="মোবাইল নম্বর" value={form.phone || ""} onChange={e => change("phone", e.target.value)} required />
+        <Field label="বয়স" type="number" value={form.age || ""} onChange={e => change("age", e.target.value)} />
+        <Field label="অভিজ্ঞতা (বছর)" type="number" value={form.experience_years || ""} onChange={e => change("experience_years", e.target.value)} />
+        <Field label="ঠিকানা" value={form.address || ""} onChange={e => change("address", e.target.value)} />
+        <SelectField label="কাজের অবস্থা" value={form.availability_status || "available"}
+          onChange={e => change("availability_status", e.target.value)}
+          options={[
+            { value: "available", label: "কাজ খুঁজছি" },
+            { value: "busy", label: "এখন ব্যস্ত" },
+            { value: "unavailable", label: "এখন কাজ চাই না" }
+          ]} />
+        <Field label="ড্রাইভিং লাইসেন্স নম্বর" value={form.license_number || ""} onChange={e => change("license_number", e.target.value)} />
+        <Field label="লাইসেন্সের ধরন" value={form.license_type || ""} onChange={e => change("license_type", e.target.value)} />
+        <Field label="দক্ষতা" value={form.skills || ""} onChange={e => change("skills", e.target.value)} />
+        <Field label="আগের কাজের অভিজ্ঞতা" value={form.previous_experience || ""} onChange={e => change("previous_experience", e.target.value)} />
+      </div>
+
+      <div style={{ marginTop: 12 }}>
+        <Field label="নিজের পরিচিতি" as="textarea" value={form.bio || ""} onChange={e => change("bio", e.target.value)} />
+      </div>
+
+      <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+        {[
+          ["permanent", "স্থায়ী"], ["substitute", "বিকল্প"],
+          ["part-time", "পার্ট-টাইম"], ["daily", "দৈনিক"],
+          ["weekly", "সাপ্তাহিক"], ["monthly", "মাসিক"]
+        ].map(([v, l]) => <label key={v}>
+          <input type="checkbox" checked={(form.preferred_work_types || []).includes(v)}
+            onChange={() => toggleWork(v)} /> {l}
+        </label>)}
+      </div>
+
+      <div style={formGrid}>
+        <Field label="প্রোফাইল ছবি" type="file" accept="image/*" onChange={e => setPhoto(e.target.files[0])} />
+        <Field label="CV (PDF)" type="file" accept=".pdf,.doc,.docx" onChange={e => setCv(e.target.files[0])} />
+        <Field label="লাইসেন্সের ছবি" type="file" accept="image/*,.pdf" onChange={e => setLic(e.target.files[0])} />
+      </div>
+
+      <Notice text={msg} error={error} />
+      <Btn type="submit" disabled={saving}>{saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}</Btn>
+    </Panel>
+  </form>;
 }
 
 /* ---------------- DRIVER DASHBOARD ---------------- */

@@ -1087,15 +1087,43 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
   const [deletingId, setDeletingId] = useState(false);
 
-  // রেজিস্ট্রেশন বাতিল (জিমেইল + ৬ সংখ্যার কোড) স্টেট
   const [cancelRegOpen, setCancelRegOpen] = useState(false);
-  const [cancelStep, setCancelStep] = useState("email"); // "email" | "otp"
+  const [cancelStep, setCancelStep] = useState("email");
   const [cancelEmail, setCancelEmail] = useState("");
   const [cancelOtp, setCancelOtp] = useState("");
   const [sendingCancelOtp, setSendingCancelOtp] = useState(false);
   const [verifyingCancelOtp, setVerifyingCancelOtp] = useState(false);
 
-  const load = async () => {
+  const applyDetailsRowToState = (ddRow, fallbackProfile = profile, fallbackForm = null) => {
+    setDetailsData(ddRow);
+
+    const parsedSkills = ddRow && "skills" in ddRow
+      ? parseStringArray(ddRow.skills)
+      : (fallbackForm?.skills || []);
+
+    const parsedWorkTypes = ddRow && "desired_work_types" in ddRow
+      ? parseStringArray(ddRow.desired_work_types)
+      : (fallbackForm?.desired_work_types || []);
+
+    setProfileForm(prev => ({
+      full_name: fallbackProfile?.full_name || ddRow?.full_name || fallbackForm?.full_name || prev.full_name || user.user_metadata?.full_name || "",
+      father_name: ddRow?.father_name ?? fallbackForm?.father_name ?? prev.father_name ?? "",
+      mother_name: ddRow?.mother_name ?? fallbackForm?.mother_name ?? prev.mother_name ?? "",
+      phone: fallbackProfile?.phone || ddRow?.phone || fallbackForm?.phone || prev.phone || user.user_metadata?.phone || "",
+      age: ddRow?.age ?? fallbackForm?.age ?? prev.age ?? "",
+      experience_years: ddRow?.experience_years ?? fallbackForm?.experience_years ?? prev.experience_years ?? "",
+      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address || "",
+      work_status: ddRow?.work_status ?? fallbackForm?.work_status ?? prev.work_status ?? "কাজ খুঁজছি",
+      license_number: ddRow?.license_number ?? fallbackForm?.license_number ?? prev.license_number ?? "",
+      license_type: ddRow?.license_type ?? fallbackForm?.license_type ?? prev.license_type ?? "হালকা (Light)",
+      previous_experience: ddRow?.previous_experience ?? fallbackForm?.previous_experience ?? prev.previous_experience ?? "",
+      skills: parsedSkills,
+      bio: ddRow?.bio ?? fallbackForm?.bio ?? prev.bio ?? "",
+      desired_work_types: parsedWorkTypes
+    }));
+  };
+
+  const load = async (preservedRow = null, preservedProfile = null, preservedForm = null) => {
     try {
       const [jRes, dRes, a, n, dd] = await Promise.all([
         supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
@@ -1107,31 +1135,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
       const jobList = jRes.data || [];
       const dutyList = dRes.data || [];
-      const ddRow = dd.data || null;
+      const ddRow = dd.data ? { ...(preservedRow || {}), ...dd.data } : preservedRow;
 
       setNewJobs(jobList);
       setNewDuties(dutyList);
-      setDetailsData(ddRow);
-
-      const parsedSkills = parseStringArray(ddRow?.skills);
-      const parsedWorkTypes = parseStringArray(ddRow?.desired_work_types);
-
-      setProfileForm({
-        full_name: profile?.full_name || ddRow?.full_name || user.user_metadata?.full_name || "",
-        father_name: ddRow?.father_name || "",
-        mother_name: ddRow?.mother_name || "",
-        phone: profile?.phone || ddRow?.phone || user.user_metadata?.phone || "",
-        age: ddRow?.age ?? "",
-        experience_years: ddRow?.experience_years ?? "",
-        address: profile?.address || ddRow?.address || "",
-        work_status: ddRow?.work_status || "কাজ খুঁজছি",
-        license_number: ddRow?.license_number || "",
-        license_type: ddRow?.license_type || "হালকা (Light)",
-        previous_experience: ddRow?.previous_experience || "",
-        skills: parsedSkills,
-        bio: ddRow?.bio || "",
-        desired_work_types: parsedWorkTypes
-      });
+      applyDetailsRowToState(ddRow, preservedProfile || profile, preservedForm);
 
       const jobMap = new Map(jobList.map(x => [x.id, x]));
       const dutyMap = new Map(dutyList.map(x => [x.id, x]));
@@ -1195,19 +1203,20 @@ function DriverDashboard({ user, profile, refresh, section }) {
     setMsgErr(false);
     try {
       const photo_path = await uploadFile("driver-photos", user.id, file, "profile");
-      const { error } = await supabase.from("profiles").upsert({
+      const updatedProfile = {
         id: user.id,
         role: "driver",
         full_name: profileForm.full_name || profile?.full_name || user.user_metadata?.full_name || "ড্রাইভার",
         phone: profileForm.phone || profile?.phone || user.user_metadata?.phone || null,
         address: profileForm.address || profile?.address || null,
         photo_path
-      }, { onConflict: "id" });
+      };
+      const { error } = await supabase.from("profiles").upsert(updatedProfile, { onConflict: "id" });
       if (error) throw error;
       setMsg("প্রোফাইল ছবি পরিবর্তন হয়েছে।");
       setMsgErr(false);
       await refresh();
-      await load();
+      await load(detailsData, updatedProfile, profileForm);
     } catch (err) {
       setMsg(err.message || "ছবি পরিবর্তন করা যায়নি।");
       setMsgErr(true);
@@ -1219,14 +1228,14 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
   const upsertDriverDetailsSafe = async payload => {
     const currentPayload = { ...payload };
-    const removableCols = ["desired_work_types", "bio"];
+    const removableCols = ["work_status", "desired_work_types", "bio"];
 
     for (let attempt = 0; attempt <= removableCols.length; attempt++) {
       const { error } = await supabase
         .from("driver_details")
         .upsert(currentPayload, { onConflict: "driver_id" });
 
-      if (!error) return;
+      if (!error) return currentPayload;
 
       const missingCol = removableCols.find(col =>
         col in currentPayload && new RegExp(col, "i").test(error.message || "")
@@ -1238,6 +1247,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
         throw error;
       }
     }
+    return currentPayload;
   };
 
   const handleSaveFullProfile = async e => {
@@ -1261,14 +1271,16 @@ function DriverDashboard({ user, profile, refresh, section }) {
         licensePath = await uploadFile("driver-private", user.id, licenseFile, "license");
       }
 
-      const { error: pe } = await supabase.from("profiles").upsert({
+      const updatedProfile = {
         id: user.id,
         role: "driver",
         full_name: profileForm.full_name,
         phone: profileForm.phone,
         address: profileForm.address,
         photo_path: photoPath
-      }, { onConflict: "id" });
+      };
+
+      const { error: pe } = await supabase.from("profiles").upsert(updatedProfile, { onConflict: "id" });
       if (pe) throw pe;
 
       const skillsString = (profileForm.skills || []).join(", ");
@@ -1276,8 +1288,8 @@ function DriverDashboard({ user, profile, refresh, section }) {
         driver_id: user.id,
         father_name: profileForm.father_name || null,
         mother_name: profileForm.mother_name || null,
-        age: profileForm.age ? Number(profileForm.age) : null,
-        experience_years: profileForm.experience_years ? Number(profileForm.experience_years) : 0,
+        age: profileForm.age !== "" && profileForm.age !== null ? Number(profileForm.age) : null,
+        experience_years: profileForm.experience_years !== "" && profileForm.experience_years !== null ? Number(profileForm.experience_years) : 0,
         work_status: profileForm.work_status || "কাজ খুঁজছি",
         license_number: profileForm.license_number || null,
         license_type: profileForm.license_type || null,
@@ -1289,7 +1301,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
         license_path: licensePath
       };
 
-      await upsertDriverDetailsSafe(detailsPayload);
+      const savedRow = await upsertDriverDetailsSafe(detailsPayload);
 
       setProfilePhotoFile(null);
       setCvFile(null);
@@ -1297,7 +1309,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       setMsgErr(false);
       await refresh();
-      await load();
+      await load(savedRow, updatedProfile, profileForm);
     } catch (err) {
       setMsg(err.message || "প্রোফাইল সংরক্ষণ করা যায়নি।");
       setMsgErr(true);

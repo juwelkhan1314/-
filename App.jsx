@@ -19,6 +19,8 @@ const SKILL_OPTIONS = [
   "সিটি, হাইওয়ে ও হিল ট্র্যাক"
 ];
 
+const WORK_TYPE_OPTIONS = ["স্থায়ী", "বিকল্প", "পার্ট-টাইম", "দৈনিক", "সাপ্তাহিক", "মাসিক"];
+
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
   return <button type={type} disabled={disabled} onClick={onClick} style={{
     border: tone === "light" ? `1px solid ${C.border}` : 0,
@@ -111,6 +113,20 @@ function dedupeDrivers(list) {
     out.push(d);
   }
   return out;
+}
+
+function parseStringArray(val) {
+  if (Array.isArray(val)) return val.map(s => String(s).trim()).filter(Boolean);
+  if (typeof val === "string") {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.map(s => String(s).trim()).filter(Boolean);
+    } catch {
+      // plain comma-separated string
+    }
+    return val.split(",").map(s => s.trim()).filter(Boolean);
+  }
+  return [];
 }
 
 function Header({ user, role, signOut, driverSection, setDriverSection }) {
@@ -385,7 +401,6 @@ function Auth({ mode, refresh }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [registeredSuccess, setRegisteredSuccess] = useState(false);
 
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotStep, setForgotStep] = useState("email");
@@ -395,7 +410,6 @@ function Auth({ mode, refresh }) {
   const isRegister = mode === "register";
 
   useEffect(() => {
-    setRegisteredSuccess(false);
     setMsg("");
     setErr(false);
   }, [mode]);
@@ -519,7 +533,6 @@ function Auth({ mode, refresh }) {
     e.preventDefault();
     setMsg("");
     setErr(false);
-    setRegisteredSuccess(false);
 
     if (!isSupabaseConfigured) {
       setMsg("Supabase কনফিগার করা নেই।");
@@ -589,9 +602,7 @@ function Auth({ mode, refresh }) {
 
         setPassword("");
         setConfirmPassword("");
-        setRegisteredSuccess(true);
-        setMsg("রেজিস্ট্রেশন সম্পন্ন হয়েছে। জিমেইল ইনবক্স/স্প্যাম চেক করুন এবং লগইন পেজে যান।");
-        nav("/login", { state: { registeredEmail: cleanEmail, justRegistered: true } });
+        nav("/login");
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
@@ -840,12 +851,6 @@ function Auth({ mode, refresh }) {
         {loading ? "অপেক্ষা করুন..." : isRegister ? "রেজিস্ট্রেশন করুন" : "লগইন করুন"}
       </Btn>
 
-      {isRegister && registeredSuccess && (
-        <Btn type="button" tone="light" onClick={() => nav("/login")}>
-          লগইন পেজে যান
-        </Btn>
-      )}
-
       {!isRegister && <button type="button" onClick={() => {
         setForgotMode(true);
         setForgotStep("email");
@@ -1081,78 +1086,83 @@ function DriverDashboard({ user, profile, refresh, section }) {
   const profilePhotoInputRef = useRef(null);
 
   const [deletingId, setDeletingId] = useState(false);
+
+  // রেজিস্ট্রেশন বাতিল (জিমেইল + ৬ সংখ্যার কোড) স্টেট
   const [cancelRegOpen, setCancelRegOpen] = useState(false);
-  const [cancelRegConfirmText, setCancelRegConfirmText] = useState("");
-  const [cancellingReg, setCancellingReg] = useState(false);
+  const [cancelStep, setCancelStep] = useState("email"); // "email" | "otp"
+  const [cancelEmail, setCancelEmail] = useState("");
+  const [cancelOtp, setCancelOtp] = useState("");
+  const [sendingCancelOtp, setSendingCancelOtp] = useState(false);
+  const [verifyingCancelOtp, setVerifyingCancelOtp] = useState(false);
 
   const load = async () => {
-    const [jRes, dRes, a, n, dd] = await Promise.all([
-      supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
-      supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
-      supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("driver_details").select("*").eq("driver_id", user.id).maybeSingle()
-    ]);
+    try {
+      const [jRes, dRes, a, n, dd] = await Promise.all([
+        supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
+        supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
+        supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("driver_details").select("*").eq("driver_id", user.id).maybeSingle()
+      ]);
 
-    const jobList = jRes.data || [];
-    const dutyList = dRes.data || [];
-    const ddRow = dd.data || null;
+      const jobList = jRes.data || [];
+      const dutyList = dRes.data || [];
+      const ddRow = dd.data || null;
 
-    setNewJobs(jobList);
-    setNewDuties(dutyList);
-    setDetailsData(ddRow);
+      setNewJobs(jobList);
+      setNewDuties(dutyList);
+      setDetailsData(ddRow);
 
-    const parsedSkills = Array.isArray(ddRow?.skills)
-      ? ddRow.skills
-      : typeof ddRow?.skills === "string"
-        ? ddRow.skills.split(",").map(s => s.trim()).filter(Boolean)
-        : [];
+      const parsedSkills = parseStringArray(ddRow?.skills);
+      const parsedWorkTypes = parseStringArray(ddRow?.desired_work_types);
 
-    const parsedWorkTypes = Array.isArray(ddRow?.desired_work_types)
-      ? ddRow.desired_work_types
-      : typeof ddRow?.desired_work_types === "string"
-        ? ddRow.desired_work_types.split(",").map(s => s.trim()).filter(Boolean)
-        : [];
+      setProfileForm({
+        full_name: profile?.full_name || ddRow?.full_name || user.user_metadata?.full_name || "",
+        father_name: ddRow?.father_name || "",
+        mother_name: ddRow?.mother_name || "",
+        phone: profile?.phone || ddRow?.phone || user.user_metadata?.phone || "",
+        age: ddRow?.age ?? "",
+        experience_years: ddRow?.experience_years ?? "",
+        address: profile?.address || ddRow?.address || "",
+        work_status: ddRow?.work_status || "কাজ খুঁজছি",
+        license_number: ddRow?.license_number || "",
+        license_type: ddRow?.license_type || "হালকা (Light)",
+        previous_experience: ddRow?.previous_experience || "",
+        skills: parsedSkills,
+        bio: ddRow?.bio || "",
+        desired_work_types: parsedWorkTypes
+      });
 
-    setProfileForm({
-      full_name: profile?.full_name || ddRow?.full_name || user.user_metadata?.full_name || "",
-      father_name: ddRow?.father_name || "",
-      mother_name: ddRow?.mother_name || "",
-      phone: profile?.phone || ddRow?.phone || user.user_metadata?.phone || "",
-      age: ddRow?.age ?? "",
-      experience_years: ddRow?.experience_years ?? "",
-      address: profile?.address || ddRow?.address || "",
-      work_status: ddRow?.work_status || "কাজ খুঁজছি",
-      license_number: ddRow?.license_number || "",
-      license_type: ddRow?.license_type || "হালকা (Light)",
-      previous_experience: ddRow?.previous_experience || "",
-      skills: parsedSkills,
-      bio: ddRow?.bio || "",
-      desired_work_types: parsedWorkTypes
-    });
+      const jobMap = new Map(jobList.map(x => [x.id, x]));
+      const dutyMap = new Map(dutyList.map(x => [x.id, x]));
 
-    const jobMap = new Map(jobList.map(x => [x.id, x]));
-    const dutyMap = new Map(dutyList.map(x => [x.id, x]));
+      const validApps = (a.data || []).filter(item => {
+        if (item.listing_type === "job") return jobMap.has(item.listing_id);
+        if (item.listing_type === "substitute_duty") return dutyMap.has(item.listing_id);
+        return true;
+      }).map(item => ({
+        ...item,
+        postInfo: item.listing_type === "job" ? jobMap.get(item.listing_id) : dutyMap.get(item.listing_id)
+      }));
 
-    const validApps = (a.data || []).filter(item => {
-      if (item.listing_type === "job") return jobMap.has(item.listing_id);
-      if (item.listing_type === "substitute_duty") return dutyMap.has(item.listing_id);
-      return true;
-    }).map(item => ({
-      ...item,
-      postInfo: item.listing_type === "job" ? jobMap.get(item.listing_id) : dutyMap.get(item.listing_id)
-    }));
-
-    setApps(validApps);
-    setNotices(n.data || []);
+      setApps(validApps);
+      setNotices(n.data || []);
+    } catch (err) {
+      setMsg(err.message || "তথ্য লোড করা যায়নি।");
+      setMsgErr(true);
+    }
   };
 
-  useEffect(() => { load(); }, [user.id]);
+  useEffect(() => {
+    setCancelEmail(user?.email || "");
+    load();
+  }, [user.id]);
 
   useEffect(() => {
     setSubView(null);
     setCancelRegOpen(false);
-    setCancelRegConfirmText("");
+    setCancelStep("email");
+    setCancelOtp("");
   }, [section]);
 
   const toggleProfileSkill = skill => {
@@ -1168,12 +1178,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
   const toggleWorkType = wt => {
     setProfileForm(f => {
-      const exists = f.desired_work_types.includes(wt);
+      const current = Array.isArray(f.desired_work_types) ? f.desired_work_types : [];
+      const exists = current.includes(wt);
       return {
         ...f,
-        desired_work_types: exists
-          ? f.desired_work_types.filter(x => x !== wt)
-          : [...f.desired_work_types, wt]
+        desired_work_types: exists ? current.filter(x => x !== wt) : [...current, wt]
       };
     });
   };
@@ -1205,6 +1214,29 @@ function DriverDashboard({ user, profile, refresh, section }) {
     } finally {
       setProfilePhotoUploading(false);
       if (profilePhotoInputRef.current) profilePhotoInputRef.current.value = "";
+    }
+  };
+
+  const upsertDriverDetailsSafe = async payload => {
+    const currentPayload = { ...payload };
+    const removableCols = ["desired_work_types", "bio"];
+
+    for (let attempt = 0; attempt <= removableCols.length; attempt++) {
+      const { error } = await supabase
+        .from("driver_details")
+        .upsert(currentPayload, { onConflict: "driver_id" });
+
+      if (!error) return;
+
+      const missingCol = removableCols.find(col =>
+        col in currentPayload && new RegExp(col, "i").test(error.message || "")
+      );
+
+      if (missingCol) {
+        delete currentPayload[missingCol];
+      } else {
+        throw error;
+      }
     }
   };
 
@@ -1240,7 +1272,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       if (pe) throw pe;
 
       const skillsString = (profileForm.skills || []).join(", ");
-      const baseDetailsPayload = {
+      const detailsPayload = {
         driver_id: user.id,
         father_name: profileForm.father_name || null,
         mother_name: profileForm.mother_name || null,
@@ -1257,19 +1289,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
         license_path: licensePath
       };
 
-      const { error: de } = await supabase
-        .from("driver_details")
-        .upsert(baseDetailsPayload, { onConflict: "driver_id" });
-
-      if (de && /bio/i.test(de.message || "")) {
-        const { bio, ...payloadWithoutBio } = baseDetailsPayload;
-        const { error: deRetry } = await supabase
-          .from("driver_details")
-          .upsert(payloadWithoutBio, { onConflict: "driver_id" });
-        if (deRetry) throw deRetry;
-      } else if (de) {
-        throw de;
-      }
+      await upsertDriverDetailsSafe(detailsPayload);
 
       setProfilePhotoFile(null);
       setCvFile(null);
@@ -1317,31 +1337,78 @@ function DriverDashboard({ user, profile, refresh, section }) {
     }
   };
 
-  const handleCancelRegistrationAndExit = async e => {
+  const sendCancelOtp = async e => {
     e.preventDefault();
-    if (cancelRegConfirmText.trim() !== "বাতিল") {
-      setMsg("নিশ্চিত করতে বক্সে 'বাতিল' লিখুন।");
+    setMsg("");
+    setMsgErr(false);
+    const cleanEmail = cancelEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setMsg("জিমেইল আইডি লিখুন।");
       setMsgErr(true);
       return;
     }
-    setCancellingReg(true);
+    if (user?.email && cleanEmail !== user.email.trim().toLowerCase()) {
+      setMsg("আপনার অ্যাকাউন্টের জিমেইল আইডি লিখুন।");
+      setMsgErr(true);
+      return;
+    }
+
+    setSendingCancelOtp(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: false }
+      });
+      if (error) throw error;
+      setCancelStep("otp");
+      setCancelOtp("");
+      setMsg("আপনার জিমেইলে ৬ সংখ্যার কোড পাঠানো হয়েছে। কোডটি নিচে দিয়ে ভেরিফাই করুন।");
+      setMsgErr(false);
+    } catch (err) {
+      setMsg(err.message || "কোড পাঠানো যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setSendingCancelOtp(false);
+    }
+  };
+
+  const verifyCancelOtpAndCancelReg = async e => {
+    e.preventDefault();
     setMsg("");
     setMsgErr(false);
+    const cleanEmail = cancelEmail.trim().toLowerCase();
+    const cleanCode = cancelOtp.replace(/\D/g, "").trim();
+
+    if (cleanCode.length < 6) {
+      setMsg("জিমেইলে আসা ৬ সংখ্যার কোডটি লিখুন।");
+      setMsgErr(true);
+      return;
+    }
+
+    setVerifyingCancelOtp(true);
     try {
+      const { error: verifyErr } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanCode,
+        type: "email"
+      });
+      if (verifyErr) throw verifyErr;
+
       const { error: rpcErr } = await supabase.rpc("delete_my_driver_account");
       if (rpcErr) {
         await supabase.from("applications").delete().eq("driver_id", user.id);
         await supabase.from("driver_details").delete().eq("driver_id", user.id);
         await supabase.from("profiles").delete().eq("id", user.id);
       }
+
       await supabase.auth.signOut();
       await refresh();
       navigate("/");
     } catch (err) {
-      setMsg(err.message || "রেজিস্ট্রেশন বাতিল করা যায়নি।");
+      setMsg(err.message || "কোড ভেরিফাই করা যায়নি।");
       setMsgErr(true);
     } finally {
-      setCancellingReg(false);
+      setVerifyingCancelOtp(false);
     }
   };
 
@@ -1644,11 +1711,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
                 কোন ধরনের কাজ চান?
               </div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-                {["স্থায়ী", "বিকল্প", "পার্ট-টাইম", "দৈনিক", "সাপ্তাহিক", "মাসিক"].map(wt => (
+                {WORK_TYPE_OPTIONS.map(wt => (
                   <label key={wt} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.navy, cursor: "pointer" }}>
                     <input
                       type="checkbox"
-                      checked={profileForm.desired_work_types.includes(wt)}
+                      checked={(profileForm.desired_work_types || []).includes(wt)}
                       onChange={() => toggleWorkType(wt)}
                     />
                     <span>{wt}</span>
@@ -1738,33 +1805,69 @@ function DriverDashboard({ user, profile, refresh, section }) {
         </Panel>
 
         <Panel title="রেজিস্ট্রেশন বাতিল করে বের হওয়া">
-          <p style={{ margin: "0 0 12px", color: C.muted, lineHeight: 1.7 }}>
-            আপনি যদি এই সাইটে আর রেজিস্ট্রেশন রাখতে না চান এবং একেবারে বের হয়ে যেতে চান, এখান থেকে অনুরোধ করতে পারেন।
-          </p>
-
           {!cancelRegOpen ? (
-            <Btn tone="red" onClick={() => setCancelRegOpen(true)}>
-              <UserX size={15} /> রেজিস্ট্রেশন বাতিল করে বের হন
+            <Btn tone="red" onClick={() => {
+              setCancelRegOpen(true);
+              setCancelStep("email");
+              setCancelOtp("");
+            }}>
+              <UserX size={15} /> রেজিস্ট্রেশন বাতিল করুন
             </Btn>
           ) : (
-            <form onSubmit={handleCancelRegistrationAndExit} style={{ display: "grid", gap: 10, maxWidth: 420 }}>
-              <Field
-                label="নিশ্চিত করতে নিচে 'বাতিল' লিখুন"
-                value={cancelRegConfirmText}
-                onChange={e => setCancelRegConfirmText(e.target.value)}
-                placeholder="বাতিল"
-                required
-              />
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Btn type="submit" tone="red" disabled={cancellingReg}>
-                  {cancellingReg ? "প্রক্রিয়া চলছে..." : "চূড়ান্তভাবে বাতিল ও বের হন"}
-                </Btn>
-                <Btn tone="light" onClick={() => {
-                  setCancelRegOpen(false);
-                  setCancelRegConfirmText("");
-                }}>ফিরে যান</Btn>
+            <div style={{
+              border: `1px solid ${C.border}`,
+              borderRadius: 12,
+              padding: 14,
+              background: "#F9FCFF",
+              maxWidth: 440
+            }}>
+              <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10, fontSize: 15 }}>
+                বাতিল করতে নিচে জিমেইল আইডি দিয়ে নিশ্চিত করুন
               </div>
-            </form>
+
+              {cancelStep === "email" ? (
+                <form onSubmit={sendCancelOtp} style={{ display: "grid", gap: 10 }}>
+                  <Field
+                    label="জিমেইল আইডি"
+                    type="email"
+                    value={cancelEmail}
+                    onChange={e => setCancelEmail(e.target.value)}
+                    placeholder="example@gmail.com"
+                    required
+                  />
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <Btn type="submit" tone="red" disabled={sendingCancelOtp}>
+                      {sendingCancelOtp ? "কোড পাঠানো হচ্ছে..." : "বাতিল করুন"}
+                    </Btn>
+                    <Btn tone="light" onClick={() => {
+                      setCancelRegOpen(false);
+                      setCancelOtp("");
+                    }}>ফিরে যান</Btn>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={verifyCancelOtpAndCancelReg} style={{ display: "grid", gap: 10 }}>
+                  <Field
+                    label="জিমেইলে আসা ৬ সংখ্যার কোড"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={cancelOtp}
+                    onChange={e => setCancelOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                    required
+                  />
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <Btn type="submit" tone="red" disabled={verifyingCancelOtp}>
+                      {verifyingCancelOtp ? "ভেরিফাই হচ্ছে..." : "ভেরিফাই"}
+                    </Btn>
+                    <Btn tone="light" onClick={() => setCancelStep("email")}>
+                      জিমেইল বদলান
+                    </Btn>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
         </Panel>
       </>

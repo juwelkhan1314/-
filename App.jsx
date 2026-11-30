@@ -914,7 +914,7 @@ function ListingPage({ kind, user }) {
 } else {
   setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
 }
- return (
+ return };(
     <div style={mainStyle}>
       <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
 

@@ -43,7 +43,7 @@ function SelectField({ label, options, ...props }) {
     {label}
     <select {...props} style={{
       padding: 11, border: `1px solid ${C.border}`, borderRadius: 9,
-      font: "inherit", background: "#fff", width: "100%"
+      font: "inherit", background: "#fff", width: "100%", boxSizing: "border-box"
     }}>
       {options.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}
     </select>
@@ -1030,6 +1030,27 @@ function DriverDashboard({ user, profile, refresh, section }) {
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
 
+  const [profileForm, setProfileForm] = useState({
+    full_name: "",
+    father_name: "",
+    mother_name: "",
+    phone: "",
+    age: "",
+    experience_years: "",
+    address: "",
+    work_status: "কাজ খুঁজছি",
+    license_number: "",
+    license_type: "হালকা (Light)",
+    previous_experience: "",
+    skills: "",
+    bio: "",
+    desired_work_types: []
+  });
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [cvFile, setCvFile] = useState(null);
+  const [licenseFile, setLicenseFile] = useState(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
   const [editingId, setEditingId] = useState(false);
   const [editForm, setEditForm] = useState({
     full_name: "",
@@ -1053,10 +1074,34 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
     const jobList = jRes.data || [];
     const dutyList = dRes.data || [];
+    const ddRow = dd.data || null;
 
     setNewJobs(jobList);
     setNewDuties(dutyList);
-    setDetailsData(dd.data || null);
+    setDetailsData(ddRow);
+
+    const parsedWorkTypes = Array.isArray(ddRow?.desired_work_types)
+      ? ddRow.desired_work_types
+      : typeof ddRow?.desired_work_types === "string"
+        ? ddRow.desired_work_types.split(",").map(s => s.trim()).filter(Boolean)
+        : [];
+
+    setProfileForm({
+      full_name: profile?.full_name || ddRow?.full_name || user.user_metadata?.full_name || "",
+      father_name: ddRow?.father_name || "",
+      mother_name: ddRow?.mother_name || "",
+      phone: profile?.phone || ddRow?.phone || user.user_metadata?.phone || "",
+      age: ddRow?.age ?? "",
+      experience_years: ddRow?.experience_years ?? "",
+      address: profile?.address || ddRow?.address || "",
+      work_status: ddRow?.work_status || "কাজ খুঁজছি",
+      license_number: ddRow?.license_number || "",
+      license_type: ddRow?.license_type || "হালকা (Light)",
+      previous_experience: ddRow?.previous_experience || "",
+      skills: ddRow?.skills || "",
+      bio: ddRow?.bio || "",
+      desired_work_types: parsedWorkTypes
+    });
 
     const jobMap = new Map(jobList.map(x => [x.id, x]));
     const dutyMap = new Map(dutyList.map(x => [x.id, x]));
@@ -1080,6 +1125,92 @@ function DriverDashboard({ user, profile, refresh, section }) {
     setSubView(null);
     setEditingId(false);
   }, [section]);
+
+  const toggleProfileSkill = skill => {
+    const current = Array.from(new Set(
+      (profileForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
+    ));
+    const next = current.includes(skill)
+      ? current.filter(s => s !== skill)
+      : [...current, skill];
+    setProfileForm(f => ({ ...f, skills: next.join(", ") }));
+  };
+
+  const toggleWorkType = wt => {
+    setProfileForm(f => {
+      const exists = f.desired_work_types.includes(wt);
+      return {
+        ...f,
+        desired_work_types: exists
+          ? f.desired_work_types.filter(x => x !== wt)
+          : [...f.desired_work_types, wt]
+      };
+    });
+  };
+
+  const handleSaveFullProfile = async e => {
+    e.preventDefault();
+    setSavingProfile(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      let photoPath = profile?.photo_path || null;
+      if (profilePhotoFile) {
+        photoPath = await uploadFile("driver-photos", user.id, profilePhotoFile, "profile");
+      }
+
+      let cvPath = detailsData?.cv_path || null;
+      if (cvFile) {
+        cvPath = await uploadFile("driver-private", user.id, cvFile, "cv");
+      }
+
+      let licensePath = detailsData?.license_path || null;
+      if (licenseFile) {
+        licensePath = await uploadFile("driver-private", user.id, licenseFile, "license");
+      }
+
+      const { error: pe } = await supabase.from("profiles").upsert({
+        id: user.id,
+        role: "driver",
+        full_name: profileForm.full_name,
+        phone: profileForm.phone,
+        address: profileForm.address,
+        photo_path: photoPath
+      }, { onConflict: "id" });
+      if (pe) throw pe;
+
+      const { error: de } = await supabase.from("driver_details").upsert({
+        driver_id: user.id,
+        father_name: profileForm.father_name || null,
+        mother_name: profileForm.mother_name || null,
+        age: profileForm.age ? Number(profileForm.age) : null,
+        experience_years: profileForm.experience_years ? Number(profileForm.experience_years) : 0,
+        work_status: profileForm.work_status || "কাজ খুঁজছি",
+        license_number: profileForm.license_number || null,
+        license_type: profileForm.license_type || null,
+        previous_experience: profileForm.previous_experience || null,
+        skills: profileForm.skills || "",
+        bio: profileForm.bio || null,
+        desired_work_types: profileForm.desired_work_types,
+        cv_path: cvPath,
+        license_path: licensePath
+      }, { onConflict: "driver_id" });
+      if (de) throw de;
+
+      setProfilePhotoFile(null);
+      setCvFile(null);
+      setLicenseFile(null);
+      setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
+      setMsgErr(false);
+      await refresh();
+      await load();
+    } catch (err) {
+      setMsg(err.message || "প্রোফাইল সংরক্ষণ করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const startEditMyId = () => {
     setEditForm({
@@ -1232,6 +1363,10 @@ function DriverDashboard({ user, profile, refresh, section }) {
     (detailsData?.skills || "").split(",").map(s => s.trim()).filter(Boolean)
   )).join(", ");
 
+  const selectedProfileSkills = Array.from(new Set(
+    (profileForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
+  ));
+
   const selectedSkills = Array.from(new Set(
     (editForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
   ));
@@ -1239,7 +1374,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
   return <div>
     <Notice text={msg} error={msgErr} />
 
-    {/* ২/ ড্যাশবোর্ড: নতুন চাকরি, বদলি ডিউটি, আমার আবেদন, নোটিফিকেশন */}
+    {/* ড্যাশবোর্ড */}
     {section === "dashboard" && (
       <>
         <h1>ড্যাশবোর্ড</h1>
@@ -1335,25 +1470,201 @@ function DriverDashboard({ user, profile, refresh, section }) {
       </>
     )}
 
-    {/* ৩/ আমার প্রোফাইল: প্রোফাইল ডিটেল */}
+    {/* আমার প্রোফাইল: পূর্ণাঙ্গ প্রোফাইল এডিট ও সংরক্ষণ */}
     {section === "profile" && (
       <>
         <h1>আমার প্রোফাইল</h1>
-        <Panel title="প্রোফাইল ডিটেল">
-          <div style={cardStyle}>
-            {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ড্রাইভার" style={{
-              width: 82, height: 82, objectFit: "cover", borderRadius: "50%"
-            }} />}
-            <h3 style={{ margin: 0, color: C.navy }}>{profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}</h3>
-            <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
-            <p style={{ margin: 0 }}>{skillsText || "দক্ষতা উল্লেখ নেই"}</p>
-            <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
-          </div>
-        </Panel>
+
+        <div style={{ marginBottom: 14 }}>
+          {profile?.photo_path ? (
+            <img
+              src={publicPhoto(profile.photo_path)}
+              alt="প্রোফাইল ছবি"
+              style={{ width: 92, height: 108, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }}
+            />
+          ) : (
+            <div style={{
+              width: 92, height: 108, borderRadius: 6, background: "#fff",
+              border: `1px solid ${C.border}`, display: "grid", placeItems: "center",
+              color: C.muted, fontSize: 13
+            }}>ছবি নেই</div>
+          )}
+        </div>
+
+        <form onSubmit={handleSaveFullProfile}>
+          <Panel title="প্রোফাইল এডিট">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14 }}>
+              <Field
+                label="পূর্ণ নাম"
+                value={profileForm.full_name}
+                onChange={e => setProfileForm(f => ({ ...f, full_name: e.target.value }))}
+                required
+              />
+              <Field
+                label="পিতার নাম (ঐচ্ছিক)"
+                value={profileForm.father_name}
+                onChange={e => setProfileForm(f => ({ ...f, father_name: e.target.value }))}
+              />
+              <Field
+                label="মাতার নাম (ঐচ্ছিক)"
+                value={profileForm.mother_name}
+                onChange={e => setProfileForm(f => ({ ...f, mother_name: e.target.value }))}
+              />
+              <Field
+                label="মোবাইল নম্বর"
+                type="tel"
+                value={profileForm.phone}
+                onChange={e => setProfileForm(f => ({ ...f, phone: e.target.value }))}
+              />
+
+              <Field
+                label="বয়স"
+                type="number"
+                value={profileForm.age}
+                onChange={e => setProfileForm(f => ({ ...f, age: e.target.value }))}
+              />
+              <Field
+                label="অভিজ্ঞতা (বছর)"
+                type="number"
+                value={profileForm.experience_years}
+                onChange={e => setProfileForm(f => ({ ...f, experience_years: e.target.value }))}
+              />
+              <Field
+                label="ঠিকানা"
+                value={profileForm.address}
+                onChange={e => setProfileForm(f => ({ ...f, address: e.target.value }))}
+              />
+              <SelectField
+                label="কাজের অবস্থা"
+                value={profileForm.work_status}
+                onChange={e => setProfileForm(f => ({ ...f, work_status: e.target.value }))}
+                options={[
+                  { value: "কাজ খুঁজছি", label: "কাজ খুঁজছি" },
+                  { value: "কর্মরত", label: "কর্মরত" },
+                  { value: "বদলি ডিউটির জন্য প্রস্তুত", label: "বদলি ডিউটির জন্য প্রস্তুত" }
+                ]}
+              />
+
+              <Field
+                label="ড্রাইভিং লাইসেন্স নম্বর"
+                value={profileForm.license_number}
+                onChange={e => setProfileForm(f => ({ ...f, license_number: e.target.value }))}
+              />
+              <SelectField
+                label="লাইসেন্সের ধরন"
+                value={profileForm.license_type}
+                onChange={e => setProfileForm(f => ({ ...f, license_type: e.target.value }))}
+                options={[
+                  { value: "হালকা (Light)", label: "হালকা (Light)" },
+                  { value: "মধ্যম (Medium)", label: "মধ্যম (Medium)" },
+                  { value: "ভারী (Heavy)", label: "ভারী (Heavy)" },
+                  { value: "পেশাদার (Professional)", label: "পেশাদার (Professional)" }
+                ]}
+              />
+              <Field
+                label="আগের কাজের অভিজ্ঞতা"
+                value={profileForm.previous_experience}
+                onChange={e => setProfileForm(f => ({ ...f, previous_experience: e.target.value }))}
+              />
+            </div>
+
+            <div style={{
+              border: `1px solid ${C.border}`, borderRadius: 10,
+              padding: 14, marginTop: 16, background: "#fff"
+            }}>
+              <div style={{ fontWeight: 700, color: C.navy, fontSize: 15, marginBottom: 3 }}>
+                গাড়ি চালানোর দক্ষতা
+              </div>
+              <div style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
+                আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
+              </div>
+              {[
+                "চট্টগ্রাম সিটি",
+                "চট্টগ্রাম–ঢাকা হাইওয়ে",
+                "সিটি, হাইওয়ে ও হিল ট্র্যাক"
+              ].map(skill => (
+                <label key={skill} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 14, color: C.navy }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedProfileSkills.includes(skill)}
+                    onChange={() => toggleProfileSkill(skill)}
+                  />
+                  <span>{skill}</span>
+                </label>
+              ))}
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <Field
+                label="নিজের পরিচিতি"
+                as="textarea"
+                value={profileForm.bio}
+                onChange={e => setProfileForm(f => ({ ...f, bio: e.target.value }))}
+                style={{ minHeight: 110 }}
+              />
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, marginBottom: 8 }}>
+                কোন ধরনের কাজ চান?
+              </div>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                {["স্থায়ী", "বিকল্প", "পার্ট-টাইম", "দৈনিক", "সাপ্তাহিক", "মাসিক"].map(wt => (
+                  <label key={wt} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.navy }}>
+                    <input
+                      type="checkbox"
+                      checked={profileForm.desired_work_types.includes(wt)}
+                      onChange={() => toggleWorkType(wt)}
+                    />
+                    <span>{wt}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div style={{
+              display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))",
+              gap: 14, marginTop: 18
+            }}>
+              <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: C.navy }}>
+                প্রোফাইল ছবি
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => setProfilePhotoFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: C.navy }}>
+                CV (PDF)
+                <input
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={e => setCvFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: C.navy }}>
+                লাইসেন্সের ছবি
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => setLicenseFile(e.target.files?.[0] || null)}
+                />
+              </label>
+            </div>
+
+            <div style={{ marginTop: 18 }}>
+              <Btn type="submit" disabled={savingProfile}>
+                {savingProfile ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}
+              </Btn>
+            </div>
+          </Panel>
+        </form>
       </>
     )}
 
-    {/* ৪/ আমার আইডি: ছবি সহ প্রোফাইল, যেখানে ছবি বদলানো ও এডিট/ডিলিট অপশন থাকে */}
+    {/* আমার আইডি: ছবি বদলানো ও আইডি এডিট/ডিলিট */}
     {section === "myid" && (
       <>
         <h1>আমার আইডি</h1>

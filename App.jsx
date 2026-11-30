@@ -126,9 +126,7 @@ function parseMatchedOptions(val, allowedOptions) {
   };
 
   if (Array.isArray(val)) {
-    for (const item of val) {
-      addUnique(item);
-    }
+    for (const item of val) addUnique(item);
     return matched;
   }
 
@@ -147,9 +145,7 @@ function parseMatchedOptions(val, allowedOptions) {
     }
 
     if (trimmed.includes("||")) {
-      for (const part of trimmed.split("||")) {
-        addUnique(part);
-      }
+      for (const part of trimmed.split("||")) addUnique(part);
       return matched;
     }
 
@@ -167,9 +163,7 @@ function parseMatchedOptions(val, allowedOptions) {
       .filter(s => s.length > 0 && s !== "ও" && s !== "এবং");
 
     for (const left of leftovers) {
-      if (!matched.some(m => m.includes(left))) {
-        addUnique(left);
-      }
+      if (!matched.some(m => m.includes(left))) addUnique(left);
     }
   }
 
@@ -482,8 +476,6 @@ function Footer() {
     </div>
   </footer>;
 }
-
-/* ---------------- AUTH: LOGIN, REGISTRATION AND OTP RESET ---------------- */
 
 function Auth({ mode, refresh }) {
   const nav = useNavigate();
@@ -974,8 +966,6 @@ function Auth({ mode, refresh }) {
   </div>;
 }
 
-/* ---------------- PASSWORD RESET PAGE ---------------- */
-
 function ResetPassword() {
   const nav = useNavigate();
   return <div style={centerPage}>
@@ -993,8 +983,6 @@ const authBox = {
   padding: 22, width: "min(100%,430px)", display: "grid", gap: 13
 };
 
-/* ---------------- GUEST JOB POST ---------------- */
-
 function GuestJobPost() {
   return <div style={mainStyle}>
     <Panel title="রেজিস্ট্রেশন ছাড়া মালিকের চাকরি পোস্ট">
@@ -1005,8 +993,6 @@ function GuestJobPost() {
     </Panel>
   </div>;
 }
-
-/* ---------------- JOB AND DUTY LISTINGS ---------------- */
 
 function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
@@ -1116,8 +1102,6 @@ function ListingPage({ kind, user }) {
   );
 }
 
-/* ---------------- DRIVER SEARCH ---------------- */
-
 function DriverSearch() {
   const [drivers, setDrivers] = useState([]);
   const [msg, setMsg] = useState("");
@@ -1147,8 +1131,6 @@ function DriverSearch() {
     </div>
   </div>;
 }
-
-/* ---------------- DRIVER DASHBOARD / MY PROFILE / MY ID ---------------- */
 
 function DriverDashboard({ user, profile, refresh, section }) {
   const navigate = useNavigate();
@@ -1218,7 +1200,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       phone: fallbackProfile?.phone || ddRow?.phone || fallbackForm?.phone || prev.phone || user.user_metadata?.phone || "",
       age: ddRow?.age ?? fallbackForm?.age ?? prev.age ?? "",
       experience_years: ddRow?.experience_years ?? fallbackForm?.experience_years ?? prev.experience_years ?? "",
-      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address ?? "",
+      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address || "",
       work_status: ddRow?.work_status ?? fallbackForm?.work_status ?? prev.work_status ?? "কাজ খুঁজছি",
       license_number: ddRow?.license_number ?? fallbackForm?.license_number ?? prev.license_number ?? "",
       license_type: ddRow?.license_type ?? fallbackForm?.license_type ?? prev.license_type ?? "হালকা (Light)",
@@ -2013,8 +1995,6 @@ function DriverDashboard({ user, profile, refresh, section }) {
   </div>;
 }
 
-/* ---------------- OWNER DASHBOARD ---------------- */
-
 function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
@@ -2713,8 +2693,6 @@ function Dashboard({
         />}
   </div>;
 }
-
-/* ---------------- MAIN APP ---------------- */
 
 function App() {
   const navigate = useNavigate();

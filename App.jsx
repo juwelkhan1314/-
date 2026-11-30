@@ -1487,17 +1487,13 @@ function DriverDashboard({ user, profile, refresh, section }) {
       if (verifyErr) throw verifyErr;
 
       const { error: rpcErr } = await supabase.rpc("delete_my_driver_account");
-      if (rpcErr) {
-        await supabase.from("applications").delete().eq("driver_id", user.id);
-        await supabase.from("driver_details").delete().eq("driver_id", user.id);
-        await supabase.from("profiles").delete().eq("id", user.id);
-      }
+      if (rpcErr) throw rpcErr;
 
       await supabase.auth.signOut();
       await refresh();
       navigate("/");
     } catch (err) {
-      setMsg(err.message || "কোড ভেরিফাই করা যায়নি।");
+      setMsg(err.message || "রেজিস্ট্রেশন বাতিল করা যায়নি।");
       setMsgErr(true);
     } finally {
       setVerifyingCancelOtp(false);

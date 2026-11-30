@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
-  LogOut, Trash2, Pencil, FileText,
-  Phone, CalendarClock, Camera
+  LogOut, Trash2, FileText,
+  Phone, CalendarClock, Camera, UserX
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
 
@@ -12,6 +12,12 @@ const C = {
   border: "#D5E6F5", muted: "#647B91", red: "#B42318",
   white: "#FFFFFF", bg: "#F3F8FE", green: "#087B4B"
 };
+
+const SKILL_OPTIONS = [
+  "চট্টগ্রাম সিটি",
+  "চট্টগ্রাম–ঢাকা হাইওয়ে",
+  "সিটি, হাইওয়ে ও হিল ট্র্যাক"
+];
 
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
   return <button type={type} disabled={disabled} onClick={onClick} style={{
@@ -379,6 +385,7 @@ function Auth({ mode, refresh }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [registeredSuccess, setRegisteredSuccess] = useState(false);
 
   const [forgotMode, setForgotMode] = useState(false);
   const [forgotStep, setForgotStep] = useState("email");
@@ -386,6 +393,12 @@ function Auth({ mode, refresh }) {
   const [resetSending, setResetSending] = useState(false);
 
   const isRegister = mode === "register";
+
+  useEffect(() => {
+    setRegisteredSuccess(false);
+    setMsg("");
+    setErr(false);
+  }, [mode]);
 
   const passwordChecks = [
     { label: "কমপক্ষে ৮ অক্ষর", ok: password.length >= 8 },
@@ -506,6 +519,7 @@ function Auth({ mode, refresh }) {
     e.preventDefault();
     setMsg("");
     setErr(false);
+    setRegisteredSuccess(false);
 
     if (!isSupabaseConfigured) {
       setMsg("Supabase কনফিগার করা নেই।");
@@ -546,10 +560,12 @@ function Auth({ mode, refresh }) {
     setLoading(true);
     try {
       if (isRegister) {
+        const cleanEmail = email.trim().toLowerCase();
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim().toLowerCase(),
+          email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}${window.location.pathname}#/login`,
             data: {
               full_name: name.trim(),
               phone: phone.trim(),
@@ -567,11 +583,15 @@ function Auth({ mode, refresh }) {
             phone: phone.trim()
           }, { onConflict: "id" });
           if (pe) throw pe;
+          await supabase.auth.signOut();
+          await refresh();
         }
 
-        setMsg("অভিনন্দন! রেজিস্ট্রেশন সম্পন্ন হয়েছে। আপনার ইমেইল ইনবক্সে গিয়ে যাচাইয়ের লিংকে ক্লিক করুন। এরপর লগইন করতে পারবেন।");
         setPassword("");
         setConfirmPassword("");
+        setRegisteredSuccess(true);
+        setMsg("রেজিস্ট্রেশন সম্পন্ন হয়েছে। জিমেইল ইনবক্স/স্প্যাম চেক করুন এবং লগইন পেজে যান।");
+        nav("/login", { state: { registeredEmail: cleanEmail, justRegistered: true } });
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
@@ -820,6 +840,12 @@ function Auth({ mode, refresh }) {
         {loading ? "অপেক্ষা করুন..." : isRegister ? "রেজিস্ট্রেশন করুন" : "লগইন করুন"}
       </Btn>
 
+      {isRegister && registeredSuccess && (
+        <Btn type="button" tone="light" onClick={() => nav("/login")}>
+          লগইন পেজে যান
+        </Btn>
+      )}
+
       {!isRegister && <button type="button" onClick={() => {
         setForgotMode(true);
         setForgotStep("email");
@@ -1021,7 +1047,8 @@ function DriverSearch() {
 /* ---------------- DRIVER DASHBOARD / MY PROFILE / MY ID ---------------- */
 
 function DriverDashboard({ user, profile, refresh, section }) {
-  const [subView, setSubView] = useState(null); // null | "jobs" | "duties" | "apps" | "notices"
+  const navigate = useNavigate();
+  const [subView, setSubView] = useState(null);
   const [newJobs, setNewJobs] = useState([]);
   const [newDuties, setNewDuties] = useState([]);
   const [apps, setApps] = useState([]);
@@ -1042,7 +1069,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
     license_number: "",
     license_type: "হালকা (Light)",
     previous_experience: "",
-    skills: "",
+    skills: [],
     bio: "",
     desired_work_types: []
   });
@@ -1050,18 +1077,13 @@ function DriverDashboard({ user, profile, refresh, section }) {
   const [cvFile, setCvFile] = useState(null);
   const [licenseFile, setLicenseFile] = useState(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
+  const profilePhotoInputRef = useRef(null);
 
-  const [editingId, setEditingId] = useState(false);
-  const [editForm, setEditForm] = useState({
-    full_name: "",
-    experience_years: "",
-    skills: "",
-    address: ""
-  });
-  const [savingEdit, setSavingEdit] = useState(false);
-  const [photoUploading, setPhotoUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(false);
-  const photoInputRef = useRef(null);
+  const [cancelRegOpen, setCancelRegOpen] = useState(false);
+  const [cancelRegConfirmText, setCancelRegConfirmText] = useState("");
+  const [cancellingReg, setCancellingReg] = useState(false);
 
   const load = async () => {
     const [jRes, dRes, a, n, dd] = await Promise.all([
@@ -1079,6 +1101,12 @@ function DriverDashboard({ user, profile, refresh, section }) {
     setNewJobs(jobList);
     setNewDuties(dutyList);
     setDetailsData(ddRow);
+
+    const parsedSkills = Array.isArray(ddRow?.skills)
+      ? ddRow.skills
+      : typeof ddRow?.skills === "string"
+        ? ddRow.skills.split(",").map(s => s.trim()).filter(Boolean)
+        : [];
 
     const parsedWorkTypes = Array.isArray(ddRow?.desired_work_types)
       ? ddRow.desired_work_types
@@ -1098,7 +1126,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       license_number: ddRow?.license_number || "",
       license_type: ddRow?.license_type || "হালকা (Light)",
       previous_experience: ddRow?.previous_experience || "",
-      skills: ddRow?.skills || "",
+      skills: parsedSkills,
       bio: ddRow?.bio || "",
       desired_work_types: parsedWorkTypes
     });
@@ -1123,17 +1151,19 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
   useEffect(() => {
     setSubView(null);
-    setEditingId(false);
+    setCancelRegOpen(false);
+    setCancelRegConfirmText("");
   }, [section]);
 
   const toggleProfileSkill = skill => {
-    const current = Array.from(new Set(
-      (profileForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
-    ));
-    const next = current.includes(skill)
-      ? current.filter(s => s !== skill)
-      : [...current, skill];
-    setProfileForm(f => ({ ...f, skills: next.join(", ") }));
+    setProfileForm(f => {
+      const current = Array.isArray(f.skills) ? f.skills : [];
+      const exists = current.includes(skill);
+      return {
+        ...f,
+        skills: exists ? current.filter(s => s !== skill) : [...current, skill]
+      };
+    });
   };
 
   const toggleWorkType = wt => {
@@ -1146,6 +1176,36 @@ function DriverDashboard({ user, profile, refresh, section }) {
           : [...f.desired_work_types, wt]
       };
     });
+  };
+
+  const handleProfileBoxPhotoChange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setProfilePhotoUploading(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      const photo_path = await uploadFile("driver-photos", user.id, file, "profile");
+      const { error } = await supabase.from("profiles").upsert({
+        id: user.id,
+        role: "driver",
+        full_name: profileForm.full_name || profile?.full_name || user.user_metadata?.full_name || "ড্রাইভার",
+        phone: profileForm.phone || profile?.phone || user.user_metadata?.phone || null,
+        address: profileForm.address || profile?.address || null,
+        photo_path
+      }, { onConflict: "id" });
+      if (error) throw error;
+      setMsg("প্রোফাইল ছবি পরিবর্তন হয়েছে।");
+      setMsgErr(false);
+      await refresh();
+      await load();
+    } catch (err) {
+      setMsg(err.message || "ছবি পরিবর্তন করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setProfilePhotoUploading(false);
+      if (profilePhotoInputRef.current) profilePhotoInputRef.current.value = "";
+    }
   };
 
   const handleSaveFullProfile = async e => {
@@ -1179,7 +1239,8 @@ function DriverDashboard({ user, profile, refresh, section }) {
       }, { onConflict: "id" });
       if (pe) throw pe;
 
-      const { error: de } = await supabase.from("driver_details").upsert({
+      const skillsString = (profileForm.skills || []).join(", ");
+      const baseDetailsPayload = {
         driver_id: user.id,
         father_name: profileForm.father_name || null,
         mother_name: profileForm.mother_name || null,
@@ -1189,13 +1250,26 @@ function DriverDashboard({ user, profile, refresh, section }) {
         license_number: profileForm.license_number || null,
         license_type: profileForm.license_type || null,
         previous_experience: profileForm.previous_experience || null,
-        skills: profileForm.skills || "",
+        skills: skillsString,
         bio: profileForm.bio || null,
         desired_work_types: profileForm.desired_work_types,
         cv_path: cvPath,
         license_path: licensePath
-      }, { onConflict: "driver_id" });
-      if (de) throw de;
+      };
+
+      const { error: de } = await supabase
+        .from("driver_details")
+        .upsert(baseDetailsPayload, { onConflict: "driver_id" });
+
+      if (de && /bio/i.test(de.message || "")) {
+        const { bio, ...payloadWithoutBio } = baseDetailsPayload;
+        const { error: deRetry } = await supabase
+          .from("driver_details")
+          .upsert(payloadWithoutBio, { onConflict: "driver_id" });
+        if (deRetry) throw deRetry;
+      } else if (de) {
+        throw de;
+      }
 
       setProfilePhotoFile(null);
       setCvFile(null);
@@ -1212,87 +1286,6 @@ function DriverDashboard({ user, profile, refresh, section }) {
     }
   };
 
-  const startEditMyId = () => {
-    setEditForm({
-      full_name: profile?.full_name || detailsData?.full_name || "",
-      experience_years: detailsData?.experience_years ?? "",
-      skills: detailsData?.skills || "",
-      address: profile?.address || ""
-    });
-    setEditingId(true);
-  };
-
-  const toggleSkill = skill => {
-    const current = Array.from(new Set(
-      (editForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
-    ));
-    const next = current.includes(skill)
-      ? current.filter(s => s !== skill)
-      : [...current, skill];
-    setEditForm(f => ({ ...f, skills: next.join(", ") }));
-  };
-
-  const saveMyId = async e => {
-    e.preventDefault();
-    setSavingEdit(true);
-    setMsg("");
-    setMsgErr(false);
-    try {
-      const { error: pe } = await supabase.from("profiles").upsert({
-        id: user.id,
-        role: "driver",
-        full_name: editForm.full_name,
-        address: editForm.address,
-        photo_path: profile?.photo_path || null
-      }, { onConflict: "id" });
-      if (pe) throw pe;
-
-      const { error: de } = await supabase.from("driver_details").upsert({
-        driver_id: user.id,
-        experience_years: editForm.experience_years ? Number(editForm.experience_years) : 0,
-        skills: editForm.skills
-      }, { onConflict: "driver_id" });
-      if (de) throw de;
-
-      setMsg("আইডি তথ্য সংরক্ষণ হয়েছে।");
-      setEditingId(false);
-      await refresh();
-      await load();
-    } catch (err) {
-      setMsg(err.message || "সংরক্ষণ করা যায়নি।");
-      setMsgErr(true);
-    } finally {
-      setSavingEdit(false);
-    }
-  };
-
-  const handlePhotoChange = async e => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setPhotoUploading(true);
-    setMsg("");
-    setMsgErr(false);
-    try {
-      const photo_path = await uploadFile("driver-photos", user.id, file, "profile");
-      const { error } = await supabase.from("profiles").upsert({
-        id: user.id,
-        role: "driver",
-        full_name: profile?.full_name || detailsData?.full_name || "ড্রাইভার",
-        photo_path
-      }, { onConflict: "id" });
-      if (error) throw error;
-      setMsg("ছবি পরিবর্তন হয়েছে।");
-      await refresh();
-      await load();
-    } catch (err) {
-      setMsg(err.message || "ছবি পরিবর্তন করা যায়নি।");
-      setMsgErr(true);
-    } finally {
-      setPhotoUploading(false);
-      if (photoInputRef.current) photoInputRef.current.value = "";
-    }
-  };
-
   const handleDeleteId = async () => {
     if (!window.confirm("আপনি কি আপনার ড্রাইভার আইডি ডিলিট করতে চান?")) return;
     setDeletingId(true);
@@ -1301,13 +1294,19 @@ function DriverDashboard({ user, profile, refresh, section }) {
     try {
       const { error: de } = await supabase.from("driver_details").delete().eq("driver_id", user.id);
       if (de) throw de;
-      const { error: pe } = await supabase.from("profiles").update({
+
+      const { error: pe } = await supabase.from("profiles").upsert({
+        id: user.id,
+        role: "driver",
+        full_name: profile?.full_name || user.user_metadata?.full_name || "ড্রাইভার",
+        phone: profile?.phone || user.user_metadata?.phone || null,
         address: null,
         photo_path: null
-      }).eq("id", user.id);
+      }, { onConflict: "id" });
       if (pe) throw pe;
+
       setMsg("ড্রাইভার আইডি ডিলিট করা হয়েছে।");
-      setEditingId(false);
+      setMsgErr(false);
       await refresh();
       await load();
     } catch (err) {
@@ -1315,6 +1314,34 @@ function DriverDashboard({ user, profile, refresh, section }) {
       setMsgErr(true);
     } finally {
       setDeletingId(false);
+    }
+  };
+
+  const handleCancelRegistrationAndExit = async e => {
+    e.preventDefault();
+    if (cancelRegConfirmText.trim() !== "বাতিল") {
+      setMsg("নিশ্চিত করতে বক্সে 'বাতিল' লিখুন।");
+      setMsgErr(true);
+      return;
+    }
+    setCancellingReg(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      const { error: rpcErr } = await supabase.rpc("delete_my_driver_account");
+      if (rpcErr) {
+        await supabase.from("applications").delete().eq("driver_id", user.id);
+        await supabase.from("driver_details").delete().eq("driver_id", user.id);
+        await supabase.from("profiles").delete().eq("id", user.id);
+      }
+      await supabase.auth.signOut();
+      await refresh();
+      navigate("/");
+    } catch (err) {
+      setMsg(err.message || "রেজিস্ট্রেশন বাতিল করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setCancellingReg(false);
     }
   };
 
@@ -1363,18 +1390,15 @@ function DriverDashboard({ user, profile, refresh, section }) {
     (detailsData?.skills || "").split(",").map(s => s.trim()).filter(Boolean)
   )).join(", ");
 
-  const selectedProfileSkills = Array.from(new Set(
-    (profileForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
-  ));
-
-  const selectedSkills = Array.from(new Set(
-    (editForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
-  ));
+  const hasSavedId = !!(
+    detailsData ||
+    profile?.photo_path ||
+    profile?.address
+  );
 
   return <div>
     <Notice text={msg} error={msgErr} />
 
-    {/* ড্যাশবোর্ড */}
     {section === "dashboard" && (
       <>
         <h1>ড্যাশবোর্ড</h1>
@@ -1470,12 +1494,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
       </>
     )}
 
-    {/* আমার প্রোফাইল: পূর্ণাঙ্গ প্রোফাইল এডিট ও সংরক্ষণ */}
     {section === "profile" && (
       <>
         <h1>আমার প্রোফাইল</h1>
 
-        <div style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 14, display: "grid", gap: 8, width: "fit-content" }}>
           {profile?.photo_path ? (
             <img
               src={publicPhoto(profile.photo_path)}
@@ -1489,6 +1512,22 @@ function DriverDashboard({ user, profile, refresh, section }) {
               color: C.muted, fontSize: 13
             }}>ছবি নেই</div>
           )}
+
+          <input
+            ref={profilePhotoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleProfileBoxPhotoChange}
+            style={{ display: "none" }}
+          />
+          <Btn
+            tone="light"
+            disabled={profilePhotoUploading}
+            onClick={() => profilePhotoInputRef.current?.click()}
+            style={{ padding: "7px 11px", fontSize: 13 }}
+          >
+            <Camera size={14} /> {profilePhotoUploading ? "ছবি বদলানো হচ্ছে..." : "ছবি পরিবর্তন"}
+          </Btn>
         </div>
 
         <form onSubmit={handleSaveFullProfile}>
@@ -1578,15 +1617,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
               <div style={{ color: C.muted, fontSize: 12, marginBottom: 10 }}>
                 আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
               </div>
-              {[
-                "চট্টগ্রাম সিটি",
-                "চট্টগ্রাম–ঢাকা হাইওয়ে",
-                "সিটি, হাইওয়ে ও হিল ট্র্যাক"
-              ].map(skill => (
-                <label key={skill} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 14, color: C.navy }}>
+              {SKILL_OPTIONS.map(skill => (
+                <label key={skill} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, fontSize: 14, color: C.navy, cursor: "pointer" }}>
                   <input
                     type="checkbox"
-                    checked={selectedProfileSkills.includes(skill)}
+                    checked={(profileForm.skills || []).includes(skill)}
                     onChange={() => toggleProfileSkill(skill)}
                   />
                   <span>{skill}</span>
@@ -1610,7 +1645,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
               </div>
               <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {["স্থায়ী", "বিকল্প", "পার্ট-টাইম", "দৈনিক", "সাপ্তাহিক", "মাসিক"].map(wt => (
-                  <label key={wt} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.navy }}>
+                  <label key={wt} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, color: C.navy, cursor: "pointer" }}>
                     <input
                       type="checkbox"
                       checked={profileForm.desired_work_types.includes(wt)}
@@ -1664,54 +1699,37 @@ function DriverDashboard({ user, profile, refresh, section }) {
       </>
     )}
 
-    {/* আমার আইডি: ছবি বদলানো ও আইডি এডিট/ডিলিট */}
     {section === "myid" && (
       <>
         <h1>আমার আইডি</h1>
         <Panel
           title="আমার আইডি"
-          right={
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                style={{ display: "none" }}
-              />
-              <Btn
-                tone="light"
-                disabled={photoUploading}
-                onClick={() => photoInputRef.current?.click()}
-              >
-                <Camera size={15} /> {photoUploading ? "ছবি বদলানো হচ্ছে..." : "ছবি পরিবর্তন"}
-              </Btn>
-              <Btn tone="light" onClick={startEditMyId}>
-                <Pencil size={15} /> এডিট
-              </Btn>
-            </div>
-          }
           style={{ position: "relative", paddingBottom: 56 }}
         >
-          <div style={{ display: "grid", gap: 8 }}>
-            {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ড্রাইভার" style={{
-              width: 82, height: 82, objectFit: "cover", borderRadius: "50%"
-            }} />}
-            <h3 style={{ margin: 0, color: C.navy }}>{profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}</h3>
-            <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
-            <p style={{ margin: 0 }}>{skillsText || "দক্ষতা উল্লেখ নেই"}</p>
-            <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
-          </div>
+          {hasSavedId ? (
+            <div style={{ display: "grid", gap: 8 }}>
+              {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ড্রাইভার" style={{
+                width: 82, height: 82, objectFit: "cover", borderRadius: "50%"
+              }} />}
+              <h3 style={{ margin: 0, color: C.navy }}>{profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}</h3>
+              <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
+              <p style={{ margin: 0 }}>{skillsText || "দক্ষতা উল্লেখ নেই"}</p>
+              <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
+            </div>
+          ) : (
+            <p style={{ margin: 0, color: C.muted }}>এখনো কোনো আইডি তথ্য সংরক্ষিত নেই।</p>
+          )}
 
           <button
             type="button"
-            disabled={deletingId}
+            disabled={deletingId || !hasSavedId}
             onClick={handleDeleteId}
             style={{
               position: "absolute", right: 14, bottom: 14,
               background: C.red, color: "#fff", border: 0,
               borderRadius: 8, padding: "8px 12px", fontWeight: 700,
-              fontSize: 13, cursor: deletingId ? "not-allowed" : "pointer",
+              fontSize: 13, cursor: (deletingId || !hasSavedId) ? "not-allowed" : "pointer",
+              opacity: (deletingId || !hasSavedId) ? 0.55 : 1,
               display: "inline-flex", alignItems: "center", gap: 6
             }}
           >
@@ -1719,55 +1737,36 @@ function DriverDashboard({ user, profile, refresh, section }) {
           </button>
         </Panel>
 
-        {editingId && (
-          <form onSubmit={saveMyId}>
-            <Panel title="আইডি এডিট" right={<Btn tone="light" onClick={() => setEditingId(false)}>বন্ধ করুন</Btn>}>
-              <div style={formGrid}>
-                <Field
-                  label="পূর্ণ নাম"
-                  value={editForm.full_name}
-                  onChange={e => setEditForm(f => ({ ...f, full_name: e.target.value }))}
-                  required
-                />
-                <Field
-                  label="অভিজ্ঞতা (বছর)"
-                  type="number"
-                  value={editForm.experience_years}
-                  onChange={e => setEditForm(f => ({ ...f, experience_years: e.target.value }))}
-                />
-                <Field
-                  label="ঠিকানা"
-                  value={editForm.address}
-                  onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))}
-                />
-              </div>
+        <Panel title="রেজিস্ট্রেশন বাতিল করে বের হওয়া">
+          <p style={{ margin: "0 0 12px", color: C.muted, lineHeight: 1.7 }}>
+            আপনি যদি এই সাইটে আর রেজিস্ট্রেশন রাখতে না চান এবং একেবারে বের হয়ে যেতে চান, এখান থেকে অনুরোধ করতে পারেন।
+          </p>
 
-              <div style={{ marginTop: 12 }}>
-                <p style={{ fontWeight: 700, color: C.navy, marginBottom: 8 }}>দক্ষতা</p>
-                {[
-                  "চট্টগ্রাম সিটি",
-                  "চট্টগ্রাম–ঢাকা হাইওয়ে",
-                  "সিটি, হাইওয়ে ও হিল ট্র্যাক"
-                ].map(skill => (
-                  <label key={skill} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedSkills.includes(skill)}
-                      onChange={() => toggleSkill(skill)}
-                    />
-                    <span>{skill}</span>
-                  </label>
-                ))}
-              </div>
-
-              <div style={{ marginTop: 12 }}>
-                <Btn type="submit" disabled={savingEdit}>
-                  {savingEdit ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+          {!cancelRegOpen ? (
+            <Btn tone="red" onClick={() => setCancelRegOpen(true)}>
+              <UserX size={15} /> রেজিস্ট্রেশন বাতিল করে বের হন
+            </Btn>
+          ) : (
+            <form onSubmit={handleCancelRegistrationAndExit} style={{ display: "grid", gap: 10, maxWidth: 420 }}>
+              <Field
+                label="নিশ্চিত করতে নিচে 'বাতিল' লিখুন"
+                value={cancelRegConfirmText}
+                onChange={e => setCancelRegConfirmText(e.target.value)}
+                placeholder="বাতিল"
+                required
+              />
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Btn type="submit" tone="red" disabled={cancellingReg}>
+                  {cancellingReg ? "প্রক্রিয়া চলছে..." : "চূড়ান্তভাবে বাতিল ও বের হন"}
                 </Btn>
+                <Btn tone="light" onClick={() => {
+                  setCancelRegOpen(false);
+                  setCancelRegConfirmText("");
+                }}>ফিরে যান</Btn>
               </div>
-            </Panel>
-          </form>
-        )}
+            </form>
+          )}
+        </Panel>
       </>
     )}
   </div>;
@@ -1961,7 +1960,7 @@ function OwnerDashboard({ user, profile }) {
       {jobs.length ? jobs.map(x => <div key={x.id} style={listRow}>
         <div><b>{x.title}</b><p>{x.location} · {money(x.salary)}</p></div>
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          <Btn tone="light" onClick={() => startEdit("jobs", x)}><Pencil size={15} /> Edit</Btn>
+          <Btn tone="light" onClick={() => startEdit("jobs", x)}>Edit</Btn>
           <Btn tone="red" onClick={() => deletePost("jobs", x.id)}><Trash2 size={15} /> Delete</Btn>
         </div>
       </div>) : "কোনো পোস্ট নেই।"}
@@ -1970,7 +1969,7 @@ function OwnerDashboard({ user, profile }) {
       {duties.length ? duties.map(x => <div key={x.id} style={listRow}>
         <div><b>{x.vehicle_type}</b><p>{x.location} · {x.duty_date} · {money(x.pay)}</p></div>
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-          <Btn tone="light" onClick={() => startEdit("substitute_duties", x)}><Pencil size={15} /> Edit</Btn>
+          <Btn tone="light" onClick={() => startEdit("substitute_duties", x)}>Edit</Btn>
           <Btn tone="red" onClick={() => deletePost("substitute_duties", x.id)}><Trash2 size={15} /> Delete</Btn>
         </div>
       </div>) : "কোনো পোস্ট নেই।"}

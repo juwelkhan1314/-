@@ -861,25 +861,36 @@ function GuestJobPost() {
 }
 
 /* ---------------- JOB AND DUTY LISTINGS ---------------- */
-
 function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
   const [msg, setMsg] = useState("");
+
   const table = kind === "jobs" ? "jobs" : "substitute_duties";
 
   useEffect(() => {
     let active = true;
+
     (async () => {
       setBusy(true);
-      const { data, error } = await supabase.from(table).select("*")
-        .eq("status", "open").order("created_at", { ascending: false });
+
+      const { data, error } = await supabase
+        .from(table)
+        .select("*")
+        .eq("status", "open")
+        .order("created_at", { ascending: false });
+
       if (!active) return;
+
       if (error) setMsg(error.message);
       else setItems(data || []);
+
       setBusy(false);
     })();
-    return () => { active = false; };
+
+    return () => {
+      active = false;
+    };
   }, [table]);
 
   const apply = async item => {
@@ -887,30 +898,61 @@ function ListingPage({ kind, user }) {
       setMsg("আবেদন করতে আগে লগইন করুন।");
       return;
     }
-    const { error } = await supabase.from("applications").insert({
-      listing_type: table, listing_id: item.id, driver_id: user.id, message: ""
-    });
-    setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
-  };
 
-  return <div style={mainStyle}>
-    <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
-    <Notice text={msg} error={!!msg && /error|permission|denied|violates/i.test(msg)} />
-    {busy ? "লোড হচ্ছে..." : items.length === 0 ? "এখনো কোনো পোস্ট নেই।" :
-      <div style={cardsGrid}>
-        {items.map(x => <article key={x.id} style={cardStyle}>
-          <h3>{x.title || `${x.vehicle_type || "গাড়ি"} ডিউটি`}</h3>
-          <p><MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
-          {x.destination && <p>গন্তব্য: {x.destination}</p>}
-          <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
-          {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
-          {(x.description || x.details) && <p>{x.description || x.details}</p>}
-          <Btn onClick={() => apply(x)} disabled={!user}>আবেদন করুন</Btn>
-        </article>)}
-      </div>}
-  </div>;
+    const { error } = await supabase
+      .from("applications")
+      .insert({
+        listing_type: kind === "jobs" ? "job" : "substitute_duty",
+        listing_id: item.id,
+        driver_id: user.id,
+        message: ""
+      });
+  if (error?.code === "23505") {
+  setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
+} else if (error) {
+  setMsg(error.message);
+} else {
+  setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
 }
+ return };(
+    <div style={mainStyle}>
+      <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
 
+      <Notice
+        text={msg}
+        error={!!msg && /error|permission|denied|violates/i.test(msg)}
+      />
+
+      {busy ? "লোড হচ্ছে..." : items.length === 0 ? "এখনো কোনো পোস্ট নেই।" :
+        <div style={cardsGrid}>
+          {items.map(x => (
+            <article key={x.id} style={cardStyle}>
+              <h3>{x.title || `${x.vehicle_type || "গাড়ি"} ডিউটি`}</h3>
+
+              <p>
+                <MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}
+              </p>
+
+              {x.destination && <p>গন্তব্য: {x.destination}</p>}
+
+              <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
+
+              {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+
+              {(x.description || x.details) && (
+                <p>{x.description || x.details}</p>
+              )}
+
+              <Btn onClick={() => apply(x)} disabled={!user}>
+                আবেদন করুন
+              </Btn>
+            </article>
+          ))}
+        </div>
+      }
+    </div>
+  );
+}
 /* ---------------- DRIVER SEARCH ---------------- */
 
 function DriverSearch() {
@@ -947,12 +989,22 @@ function DriverSearch() {
 
 function DriverProfile({ user, profile, refresh }) {
   const [form, setForm] = useState({
-    full_name: "", phone: "", address: "", bio: "", age: "",
-    experience_years: "", license_number: "", license_type: "",
-    skills: "", previous_experience: "",
+    full_name: "",
+    father_name: "",
+    mother_name: "",
+    phone: "",
+    address: "",
+    bio: "",
+    age: "",
+    experience_years: "",
+    license_number: "",
+    license_type: "",
+    skills: "",
+    previous_experience: "",
     preferred_work_types: ["permanent", "substitute"],
     availability_status: "available"
   });
+
   const [photo, setPhoto] = useState(null);
   const [cv, setCv] = useState(null);
   const [lic, setLic] = useState(null);
@@ -961,10 +1013,58 @@ function DriverProfile({ user, profile, refresh }) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (profile) setForm(f => ({ ...f, ...profile }));
-  }, [profile]);
+  let active = true;
 
-  const change = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const loadDriverProfile = async () => {
+    if (!user?.id) return;
+
+    const { data: details, error } = await supabase
+      .from("driver_details")
+      .select("*")
+      .eq("driver_id", user.id)
+      .maybeSingle();
+
+    if (!active) return;
+
+    if (error) {
+      console.error("Driver details load error:", error);
+      return;
+    }
+
+    setForm(f => ({
+      ...f,
+      ...(profile || {}),
+      ...(details || {}),
+      age: details?.age ?? "",
+      experience_years: details?.experience_years ?? "",
+      preferred_work_types:
+        details?.preferred_work_types || ["permanent", "substitute"]
+    }));
+  };
+
+  loadDriverProfile();
+
+  return () => {
+    active = false;
+  };
+}, [user?.id, profile]);
+
+  const change = (k, v) => {
+    setForm(f => ({ ...f, [k]: v }));
+  };
+
+  const selectedSkills = (form.skills || "")
+    .split(",")
+    .map(x => x.trim())
+    .filter(Boolean);
+
+  const toggleSkill = skill => {
+    const updated = selectedSkills.includes(skill)
+      ? selectedSkills.filter(x => x !== skill)
+      : [...selectedSkills, skill];
+
+    change("skills", updated.join(", "));
+  };
 
   const save = async e => {
     e.preventDefault();
@@ -974,99 +1074,280 @@ function DriverProfile({ user, profile, refresh }) {
 
     try {
       let photo_path = profile?.photo_path || null;
-      let cv_path = null;
-      let license_path = null;
+      let cv_path = profile?.cv_path || null;
+      let license_path = profile?.license_path || null;
 
-      if (photo) photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
-      if (cv) cv_path = await uploadFile("driver-private", user.id, cv, "cv");
-      if (lic) license_path = await uploadFile("driver-private", user.id, lic, "license");
+      if (photo) {
+        photo_path = await uploadFile(
+          "driver-photos", user.id, photo, "profile"
+        );
+      }
 
-      const { error: pe } = await supabase.from("profiles").upsert({
-        id: user.id, role: "driver", full_name: form.full_name,
-        phone: form.phone, address: form.address, bio: form.bio, photo_path
-      }, { onConflict: "id" });
+      if (cv) {
+        cv_path = await uploadFile(
+          "driver-private", user.id, cv, "cv"
+        );
+      }
+
+      if (lic) {
+        license_path = await uploadFile(
+          "driver-private", user.id, lic, "license"
+        );
+      }
+
+      const { error: pe } = await supabase
+        .from("profiles")
+        .upsert({
+          id: user.id,
+          role: "driver",
+          full_name: form.full_name,
+          phone: form.phone,
+          address: form.address,
+          bio: form.bio,
+          photo_path
+        }, { onConflict: "id" });
+
       if (pe) throw pe;
 
       const details = {
         driver_id: user.id,
+        father_name: form.father_name || "",
+        mother_name: form.mother_name || "",
         age: form.age ? Number(form.age) : null,
-        experience_years: form.experience_years ? Number(form.experience_years) : 0,
+        experience_years: form.experience_years
+          ? Number(form.experience_years) : 0,
         license_number: form.license_number,
         license_type: form.license_type,
         skills: form.skills,
         previous_experience: form.previous_experience,
         preferred_work_types: form.preferred_work_types,
         availability_status: form.availability_status,
-        ...(cv_path ? { cv_path } : {}),
-        ...(license_path ? { license_path } : {})
+        cv_path,
+        license_path
       };
 
-      const { error: de } = await supabase.from("driver_details").upsert(details, { onConflict: "driver_id" });
+      const { error: de } = await supabase
+        .from("driver_details")
+        .upsert(details, { onConflict: "driver_id" });
+
       if (de) throw de;
 
-      setMsg("প্রোফাইল সংরক্ষণ হয়েছে।");
+      setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       await refresh();
+
     } catch (e) {
       setMsg(e.message || "সংরক্ষণ হয়নি");
       setError(true);
     }
+
     setSaving(false);
   };
 
-  const toggleWork = v => change(
-    "preferred_work_types",
-    (form.preferred_work_types || []).includes(v)
-      ? form.preferred_work_types.filter(x => x !== v)
-      : [...(form.preferred_work_types || []), v]
+  const toggleWork = v => {
+    change(
+      "preferred_work_types",
+      (form.preferred_work_types || []).includes(v)
+        ? form.preferred_work_types.filter(x => x !== v)
+        : [...(form.preferred_work_types || []), v]
+    );
+  };
+
+  return (
+    <form onSubmit={save}>
+      <Panel title="ড্রাইভারের প্রোফাইল">
+
+        <div style={formGrid}>
+
+          <Field
+            label="পূর্ণ নাম"
+            value={form.full_name || ""}
+            onChange={e => change("full_name", e.target.value)}
+            required
+          />
+
+          <Field
+            label="পিতার নাম (ঐচ্ছিক)"
+            value={form.father_name || ""}
+            onChange={e => change("father_name", e.target.value)}
+          />
+
+          <Field
+            label="মাতার নাম (ঐচ্ছিক)"
+            value={form.mother_name || ""}
+            onChange={e => change("mother_name", e.target.value)}
+          />
+
+          <Field
+            label="মোবাইল নম্বর"
+            value={form.phone || ""}
+            onChange={e => change("phone", e.target.value)}
+            required
+          />
+
+          <Field
+            label="বয়স"
+            type="number"
+            value={form.age || ""}
+            onChange={e => change("age", e.target.value)}
+          />
+
+          <Field
+            label="অভিজ্ঞতা (বছর)"
+            type="number"
+            value={form.experience_years || ""}
+            onChange={e => change("experience_years", e.target.value)}
+          />
+
+          <Field
+            label="ঠিকানা"
+            value={form.address || ""}
+            onChange={e => change("address", e.target.value)}
+          />
+
+          <SelectField
+            label="কাজের অবস্থা"
+            value={form.availability_status || "available"}
+            onChange={e => change("availability_status", e.target.value)}
+            options={[
+              { value: "available", label: "কাজ খুঁজছি" },
+              { value: "busy", label: "এখন ব্যস্ত" },
+              { value: "unavailable", label: "এখন কাজ চাই না" }
+            ]}
+          />
+
+          <Field
+            label="ড্রাইভিং লাইসেন্স নম্বর"
+            value={form.license_number || ""}
+            onChange={e => change("license_number", e.target.value)}
+          />
+
+          <SelectField
+            label="লাইসেন্সের ধরন"
+            value={form.license_type || ""}
+            onChange={e => change("license_type", e.target.value)}
+            options={[
+              { value: "light", label: "হালকা (Light)" },
+              { value: "medium", label: "মিডিয়াম (Medium)" },
+              { value: "heavy", label: "ভারী (Heavy)" }
+            ]}
+          />
+
+          <Field
+            label="আগের কাজের অভিজ্ঞতা"
+            value={form.previous_experience || ""}
+            onChange={e => change("previous_experience", e.target.value)}
+          />
+
+        </div>
+
+        <div style={{
+          marginTop: 18,
+          padding: 14,
+          border: `1px solid ${C.border}`,
+          borderRadius: 10,
+          background: "#fff"
+        }}>
+          <p style={{
+            fontWeight: 700,
+            color: C.navy,
+            marginTop: 0
+          }}>
+            গাড়ি চালানোর দক্ষতা
+          </p>
+
+          <p style={{ fontSize: 13, color: C.muted }}>
+            আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
+          </p>
+
+          {[
+            "চট্টগ্রাম সিটি",
+            "চট্টগ্রাম–ঢাকা হাইওয়ে",
+            "সিটি, হাইওয়ে ও হিল ট্র্যাক"
+          ].map(skill => (
+            <label key={skill} style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 9,
+              marginBottom: 12,
+              cursor: "pointer"
+            }}>
+              <input
+                type="checkbox"
+                checked={selectedSkills.includes(skill)}
+                onChange={() => toggleSkill(skill)}
+              />
+              <span>{skill}</span>
+            </label>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <Field
+            label="নিজের পরিচিতি"
+            as="textarea"
+            value={form.bio || ""}
+            onChange={e => change("bio", e.target.value)}
+          />
+        </div>
+
+        <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
+
+        <div style={{
+          display: "flex",
+          gap: 14,
+          flexWrap: "wrap"
+        }}>
+          {[
+            ["permanent", "স্থায়ী"],
+            ["substitute", "বিকল্প"],
+            ["part-time", "পার্ট-টাইম"],
+            ["daily", "দৈনিক"],
+            ["weekly", "সাপ্তাহিক"],
+            ["monthly", "মাসিক"]
+          ].map(([v, l]) => (
+            <label key={v}>
+              <input
+                type="checkbox"
+                checked={(form.preferred_work_types || []).includes(v)}
+                onChange={() => toggleWork(v)}
+              />
+              {" "}{l}
+            </label>
+          ))}
+        </div>
+
+        <div style={formGrid}>
+          <Field
+            label="প্রোফাইল ছবি"
+            type="file"
+            accept="image/*"
+            onChange={e => setPhoto(e.target.files[0])}
+          />
+
+          <Field
+            label="CV (PDF)"
+            type="file"
+            accept=".pdf,.doc,.docx"
+            onChange={e => setCv(e.target.files[0])}
+          />
+
+          <Field
+            label="লাইসেন্সের ছবি"
+            type="file"
+            accept="image/*,.pdf"
+            onChange={e => setLic(e.target.files[0])}
+          />
+        </div>
+
+        <Notice text={msg} error={error} />
+
+        <Btn type="submit" disabled={saving}>
+          {saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}
+        </Btn>
+
+      </Panel>
+    </form>
   );
-
-  return <form onSubmit={save}>
-    <Panel title="ড্রাইভারের প্রোফাইল">
-      <div style={formGrid}>
-        <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
-        <Field label="মোবাইল নম্বর" value={form.phone || ""} onChange={e => change("phone", e.target.value)} required />
-        <Field label="বয়স" type="number" value={form.age || ""} onChange={e => change("age", e.target.value)} />
-        <Field label="অভিজ্ঞতা (বছর)" type="number" value={form.experience_years || ""} onChange={e => change("experience_years", e.target.value)} />
-        <Field label="ঠিকানা" value={form.address || ""} onChange={e => change("address", e.target.value)} />
-        <SelectField label="কাজের অবস্থা" value={form.availability_status || "available"}
-          onChange={e => change("availability_status", e.target.value)}
-          options={[
-            { value: "available", label: "কাজ খুঁজছি" },
-            { value: "busy", label: "এখন ব্যস্ত" },
-            { value: "unavailable", label: "এখন কাজ চাই না" }
-          ]} />
-        <Field label="ড্রাইভিং লাইসেন্স নম্বর" value={form.license_number || ""} onChange={e => change("license_number", e.target.value)} />
-        <Field label="লাইসেন্সের ধরন" value={form.license_type || ""} onChange={e => change("license_type", e.target.value)} />
-        <Field label="দক্ষতা" value={form.skills || ""} onChange={e => change("skills", e.target.value)} />
-        <Field label="আগের কাজের অভিজ্ঞতা" value={form.previous_experience || ""} onChange={e => change("previous_experience", e.target.value)} />
-      </div>
-
-      <div style={{ marginTop: 12 }}>
-        <Field label="নিজের পরিচিতি" as="textarea" value={form.bio || ""} onChange={e => change("bio", e.target.value)} />
-      </div>
-
-      <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-        {[
-          ["permanent", "স্থায়ী"], ["substitute", "বিকল্প"],
-          ["part-time", "পার্ট-টাইম"], ["daily", "দৈনিক"],
-          ["weekly", "সাপ্তাহিক"], ["monthly", "মাসিক"]
-        ].map(([v, l]) => <label key={v}>
-          <input type="checkbox" checked={(form.preferred_work_types || []).includes(v)}
-            onChange={() => toggleWork(v)} /> {l}
-        </label>)}
-      </div>
-
-      <div style={formGrid}>
-        <Field label="প্রোফাইল ছবি" type="file" accept="image/*" onChange={e => setPhoto(e.target.files[0])} />
-        <Field label="CV (PDF)" type="file" accept=".pdf,.doc,.docx" onChange={e => setCv(e.target.files[0])} />
-        <Field label="লাইসেন্সের ছবি" type="file" accept="image/*,.pdf" onChange={e => setLic(e.target.files[0])} />
-      </div>
-
-      <Notice text={msg} error={error} />
-      <Btn type="submit" disabled={saving}>{saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}</Btn>
-    </Panel>
-  </form>;
 }
 
 /* ---------------- DRIVER DASHBOARD ---------------- */

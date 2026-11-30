@@ -819,8 +819,10 @@ function ListingPage({ kind, user }) {
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(true);
   const [msg, setMsg] = useState("");
+  const [msgErr, setMsgErr] = useState(false);
 
   const table = kind === "jobs" ? "jobs" : "substitute_duties";
+  const listingType = kind === "jobs" ? "job" : "substitute_duty";
 
   useEffect(() => {
     let active = true;
@@ -828,6 +830,7 @@ function ListingPage({ kind, user }) {
     (async () => {
       setBusy(true);
       setMsg("");
+      setMsgErr(false);
 
       const { data, error } = await supabase
         .from(table)
@@ -837,8 +840,12 @@ function ListingPage({ kind, user }) {
 
       if (!active) return;
 
-      if (error) setMsg(error.message);
-      else setItems(data || []);
+      if (error) {
+        setMsg(error.message);
+        setMsgErr(true);
+      } else {
+        setItems(data || []);
+      }
 
       setBusy(false);
     })();
@@ -849,15 +856,19 @@ function ListingPage({ kind, user }) {
   }, [table]);
 
   const apply = async item => {
+    setMsg("");
+    setMsgErr(false);
+
     if (!user) {
       setMsg("আবেদন করতে আগে লগইন করুন।");
+      setMsgErr(true);
       return;
     }
 
     const { error } = await supabase
       .from("applications")
       .insert({
-        listing_type: table,
+        listing_type: listingType,
         listing_id: item.id,
         driver_id: user.id,
         message: ""
@@ -865,10 +876,13 @@ function ListingPage({ kind, user }) {
 
     if (error?.code === "23505") {
       setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
+      setMsgErr(true);
     } else if (error) {
       setMsg(error.message);
+      setMsgErr(true);
     } else {
       setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
+      setMsgErr(false);
     }
   };
 
@@ -876,10 +890,7 @@ function ListingPage({ kind, user }) {
     <div style={mainStyle}>
       <h1>{kind === "jobs" ? "ড্রাইভার চাকরি" : "বদলি ডিউটি"}</h1>
 
-      <Notice
-        text={msg}
-        error={!!msg && /error|permission|denied|violates/i.test(msg)}
-      />
+      <Notice text={msg} error={msgErr} />
 
       {busy ? "লোড হচ্ছে..." : items.length === 0 ? "এখনো কোনো পোস্ট নেই।" :
         <div style={cardsGrid}>
@@ -1263,7 +1274,7 @@ function DriverDashboard({ user, profile, refresh }) {
     <Panel title="আমার আবেদন">
       {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
         <div>
-          <b>{a.listing_type === "jobs" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</b>
+          <b>{a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</b>
           <p>অবস্থা: {a.status}</p>
           {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
         </div>
@@ -1322,8 +1333,8 @@ function OwnerDashboard({ user, profile }) {
     setNotices(n.data || []);
 
     const ids = [
-      ...(j.data || []).map(x => ({ id: x.id, type: "jobs" })),
-      ...(d.data || []).map(x => ({ id: x.id, type: "substitute_duties" }))
+      ...(j.data || []).map(x => ({ id: x.id, type: "job" })),
+      ...(d.data || []).map(x => ({ id: x.id, type: "substitute_duty" }))
     ];
 
     if (ids.length) {
@@ -1559,7 +1570,7 @@ function OwnerDashboard({ user, profile }) {
         return <div key={a.id} style={listRow}>
           <div>
             <b>{d?.full_name || "ড্রাইভার"}</b>
-            <p>{a.listing_type} · আবেদন: {a.status}</p>
+            <p>{a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"} · আবেদন: {a.status}</p>
             <p>{d?.experience_years || 0} বছর · {d?.skills || ""} · {d?.address || ""}</p>
             {a.status === "accepted" && <>
               <Btn tone="light" onClick={() => reveal(a.driver_id)}>ব্যক্তিগত তথ্য দেখুন</Btn>

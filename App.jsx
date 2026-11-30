@@ -116,46 +116,63 @@ function dedupeDrivers(list) {
 }
 
 function parseMatchedOptions(val, allowedOptions) {
-  let rawItems = [];
+  const matched = [];
+  const addUnique = item => {
+    const clean = String(item || "").trim();
+    if (!clean) return;
+    if (!matched.includes(clean)) {
+      matched.push(clean);
+    }
+  };
+
   if (Array.isArray(val)) {
-    rawItems = val.map(x => String(x).trim()).filter(Boolean);
-  } else if (typeof val === "string") {
+    for (const item of val) {
+      addUnique(item);
+    }
+    return matched;
+  }
+
+  if (typeof val === "string") {
     const trimmed = val.trim();
-    if (trimmed) {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (Array.isArray(parsed)) {
-          rawItems = parsed.map(x => String(x).trim()).filter(Boolean);
-        }
-      } catch {
-        // not JSON
+    if (!trimmed) return matched;
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) addUnique(item);
+        return matched;
       }
-      if (!rawItems.length) {
-        rawItems = trimmed.split("||").map(x => x.trim()).filter(Boolean);
+    } catch {
+      // not JSON
+    }
+
+    if (trimmed.includes("||")) {
+      for (const part of trimmed.split("||")) {
+        addUnique(part);
       }
-      if (!rawItems.length) {
-        let remaining = trimmed;
-        for (const opt of allowedOptions) {
-          if (remaining.includes(opt)) {
-            rawItems.push(opt);
-            remaining = remaining.split(opt).join(" ");
-          }
-        }
-        const leftover = remaining.split(",").map(s => s.trim()).filter(Boolean);
-        rawItems.push(...leftover);
+      return matched;
+    }
+
+    let remaining = trimmed;
+    for (const opt of allowedOptions) {
+      if (remaining.includes(opt)) {
+        addUnique(opt);
+        remaining = remaining.split(opt).join("");
+      }
+    }
+
+    const leftovers = remaining
+      .split(",")
+      .map(s => s.trim())
+      .filter(s => s.length > 0 && s !== "ও" && s !== "এবং");
+
+    for (const left of leftovers) {
+      if (!matched.some(m => m.includes(left))) {
+        addUnique(left);
       }
     }
   }
 
-  const matched = [];
-  for (const item of rawItems) {
-    const exact = allowedOptions.find(o => o === item);
-    if (exact && !matched.includes(exact)) {
-      matched.push(exact);
-    } else if (!allowedOptions.includes(item) && !matched.includes(item)) {
-      matched.push(item);
-    }
-  }
   return matched;
 }
 
@@ -1130,12 +1147,12 @@ function DriverDashboard({ user, profile, refresh, section }) {
     const hasDbSkills = !!(ddRow && "skills" in ddRow && ddRow.skills !== null && ddRow.skills !== undefined && String(ddRow.skills).trim() !== "");
     const parsedSkills = hasDbSkills
       ? parseMatchedOptions(ddRow.skills, SKILL_OPTIONS)
-      : (fallbackForm?.skills || []);
+      : parseMatchedOptions(fallbackForm?.skills || [], SKILL_OPTIONS);
 
     const hasDbWorkTypes = !!(ddRow && "desired_work_types" in ddRow && ddRow.desired_work_types !== null && ddRow.desired_work_types !== undefined && (Array.isArray(ddRow.desired_work_types) ? ddRow.desired_work_types.length > 0 : String(ddRow.desired_work_types).trim() !== ""));
     const parsedWorkTypes = hasDbWorkTypes
       ? parseMatchedOptions(ddRow.desired_work_types, WORK_TYPE_OPTIONS)
-      : (fallbackForm?.desired_work_types || []);
+      : parseMatchedOptions(fallbackForm?.desired_work_types || [], WORK_TYPE_OPTIONS);
 
     const hasDbBio = !!(ddRow && "bio" in ddRow && ddRow.bio !== null && ddRow.bio !== undefined && String(ddRow.bio).trim() !== "");
     const resolvedBio = hasDbBio
@@ -1335,8 +1352,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
       const { error: pe } = await supabase.from("profiles").upsert(updatedProfile, { onConflict: "id" });
       if (pe) throw pe;
 
-      const skillsEncoded = (profileForm.skills || []).join("||");
-      const workTypesEncoded = (profileForm.desired_work_types || []).join("||");
+      const uniqueSkills = parseMatchedOptions(profileForm.skills, SKILL_OPTIONS);
+      const uniqueWorkTypes = parseMatchedOptions(profileForm.desired_work_types, WORK_TYPE_OPTIONS);
+
+      const skillsEncoded = uniqueSkills.join("||");
+      const workTypesEncoded = uniqueWorkTypes.join("||");
 
       const detailsPayload = {
         driver_id: user.id,
@@ -1357,13 +1377,19 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
       await upsertDriverDetailsSafe(detailsPayload);
 
+      const cleanedForm = {
+        ...profileForm,
+        skills: uniqueSkills,
+        desired_work_types: uniqueWorkTypes
+      };
+
       setProfilePhotoFile(null);
       setCvFile(null);
       setLicenseFile(null);
       setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       setMsgErr(false);
       await refresh();
-      await load(detailsPayload, updatedProfile, profileForm);
+      await load(detailsPayload, updatedProfile, cleanedForm);
     } catch (err) {
       setMsg(err.message || "প্রোফাইল সংরক্ষণ করা যায়নি।");
       setMsgErr(true);

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
-  LogOut, Trash2, Pencil, FileText, CheckCircle, XCircle,
+  LogOut, Trash2, Pencil, FileText,
   Phone, CalendarClock, Camera
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
@@ -107,8 +107,9 @@ function dedupeDrivers(list) {
   return out;
 }
 
-function Header({ user, role, signOut }) {
+function Header({ user, role, signOut, driverSection, setDriverSection }) {
   const [open, setOpen] = useState(false);
+  const isDriver = !!user && (role || user.user_metadata?.role || "driver") !== "owner";
 
   return <header style={{
     background: "#fff", position: "relative", zIndex: 10,
@@ -160,28 +161,76 @@ function Header({ user, role, signOut }) {
         color: "#07366B", padding: 10, borderRadius: 9
       }} className="cdb-menu"><Menu /></button>
 
-      <nav className={`cdb-nav ${open ? "open" : ""}`} style={{
-        display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap"
-      }}>
-        <NavLink to="/" style={({ isActive }) => ({
-          ...navStyle({ isActive }), background: isActive ? "#0865B8" : "transparent",
-          color: isActive ? "#fff" : "#152B45", padding: "12px 17px",
-          borderRadius: 10, boxShadow: isActive ? "0 3px 9px #0755a033" : "none"
-        })}>⌂ হোম</NavLink>
-        <NavLink to="/drivers" style={navStyle}>ড্রাইভার খুঁজুন</NavLink>
-        <NavLink to="/jobs" style={navStyle}>ড্রাইভার চাকরি</NavLink>
-        <NavLink to="/duties" style={navStyle}>বদলি ডিউটি</NavLink>
-        {user && <NavLink to="/dashboard" style={navStyle}>ড্যাশবোর্ড</NavLink>}
-        {!user
-          ? <>
-              <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ লগইন</Link>
-              <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>রেজিস্ট্রেশন</Link>
-            </>
-          : <button onClick={signOut} style={plainBtn}><LogOut size={16} /> লগআউট</button>}
-      </nav>
+      {isDriver ? (
+        <nav className="cdb-nav one-line-nav" style={{
+          display: "flex", gap: 10, alignItems: "center",
+          flexWrap: "nowrap", overflowX: "auto", whiteSpace: "nowrap"
+        }}>
+          <NavLink to="/" onClick={() => setOpen(false)} style={({ isActive }) => ({
+            ...navStyle({ isActive }), flexShrink: 0
+          })}>হোম</NavLink>
+
+          <Link
+            to="/dashboard"
+            onClick={() => { setDriverSection("dashboard"); setOpen(false); }}
+            style={{
+              textDecoration: "none", flexShrink: 0,
+              color: driverSection === "dashboard" ? "#fff" : C.navy,
+              background: driverSection === "dashboard" ? "#0865B8" : "transparent",
+              padding: "8px 12px", borderRadius: 9, fontWeight: 800
+            }}
+          >ড্যাশবোর্ড</Link>
+
+          <Link
+            to="/dashboard"
+            onClick={() => { setDriverSection("profile"); setOpen(false); }}
+            style={{
+              textDecoration: "none", flexShrink: 0,
+              color: driverSection === "profile" ? "#fff" : C.navy,
+              background: driverSection === "profile" ? "#0865B8" : "transparent",
+              padding: "8px 12px", borderRadius: 9, fontWeight: 800
+            }}
+          >আমার প্রোফাইল</Link>
+
+          <Link
+            to="/dashboard"
+            onClick={() => { setDriverSection("myid"); setOpen(false); }}
+            style={{
+              textDecoration: "none", flexShrink: 0,
+              color: driverSection === "myid" ? "#fff" : C.navy,
+              background: driverSection === "myid" ? "#0865B8" : "transparent",
+              padding: "8px 12px", borderRadius: 9, fontWeight: 800
+            }}
+          >আমার আইডি</Link>
+
+          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, flexShrink: 0 }}>
+            <LogOut size={16} /> লগআউট
+          </button>
+        </nav>
+      ) : (
+        <nav className={`cdb-nav ${open ? "open" : ""}`} style={{
+          display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap"
+        }}>
+          <NavLink to="/" style={({ isActive }) => ({
+            ...navStyle({ isActive }), background: isActive ? "#0865B8" : "transparent",
+            color: isActive ? "#fff" : "#152B45", padding: "12px 17px",
+            borderRadius: 10, boxShadow: isActive ? "0 3px 9px #0755a033" : "none"
+          })}>⌂ হোম</NavLink>
+          <NavLink to="/drivers" style={navStyle}>ড্রাইভার খুঁজুন</NavLink>
+          <NavLink to="/jobs" style={navStyle}>ড্রাইভার চাকরি</NavLink>
+          <NavLink to="/duties" style={navStyle}>বদলি ডিউটি</NavLink>
+          {user && <NavLink to="/dashboard" style={navStyle}>ড্যাশবোর্ড</NavLink>}
+          {!user
+            ? <>
+                <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ লগইন</Link>
+                <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>রেজিস্ট্রেশন</Link>
+              </>
+            : <button onClick={signOut} style={plainBtn}><LogOut size={16} /> লগআউট</button>}
+        </nav>
+      )}
     </div>
 
-    <style>{`@media(max-width:760px){.cdb-menu{display:block!important}.cdb-nav{width:100%;gap:9px!important;justify-content:center}.cdb-nav a{font-size:13px}}`}</style>
+    <style>{`@media(max-width:760px){.cdb-menu{display:block!important}.cdb-nav:not(.one-line-nav){width:100%;gap:9px!important;justify-content:center}.cdb-nav:not(.one-line-nav) a{font-size:13px}.one-line-nav{width:100%;gap:6px!important}.one-line-nav a,.one-line-nav button{font-size:12px!important;padding:7px 8px!important}}`}</style>
   </header>;
 }
 
@@ -969,272 +1018,35 @@ function DriverSearch() {
   </div>;
 }
 
-/* ---------------- DRIVER PROFILE EDITOR ---------------- */
+/* ---------------- DRIVER DASHBOARD / MY PROFILE / MY ID ---------------- */
 
-function DriverProfileEditor({ user, profile, detailsData, refresh, onClose }) {
-  const emptyForm = {
-    full_name: "",
-    father_name: "",
-    mother_name: "",
-    phone: "",
-    address: "",
-    bio: "",
-    age: "",
-    experience_years: "",
-    license_number: "",
-    license_type: "",
-    skills: "",
-    previous_experience: "",
-    preferred_work_types: ["permanent", "substitute"],
-    availability_status: "available"
-  };
-
-  const [form, setForm] = useState(emptyForm);
-  const [photo, setPhoto] = useState(null);
-  const [cv, setCv] = useState(null);
-  const [lic, setLic] = useState(null);
-  const [msg, setMsg] = useState("");
-  const [error, setError] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setForm(f => ({
-      ...f,
-      ...(profile || {}),
-      ...(detailsData || {}),
-      age: detailsData?.age ?? "",
-      experience_years: detailsData?.experience_years ?? "",
-      preferred_work_types:
-        detailsData?.preferred_work_types || ["permanent", "substitute"]
-    }));
-  }, [user?.id, profile, detailsData]);
-
-  const change = (k, v) => {
-    setForm(f => ({ ...f, [k]: v }));
-  };
-
-  const selectedSkills = Array.from(new Set(
-    (form.skills || "")
-      .split(",")
-      .map(x => x.trim())
-      .filter(Boolean)
-  ));
-
-  const toggleSkill = skill => {
-    const updated = selectedSkills.includes(skill)
-      ? selectedSkills.filter(x => x !== skill)
-      : [...selectedSkills, skill];
-
-    change("skills", updated.join(", "));
-  };
-
-  const save = async e => {
-    e.preventDefault();
-    setSaving(true);
-    setMsg("");
-    setError(false);
-
-    try {
-      let photo_path = profile?.photo_path || null;
-      let cv_path = form?.cv_path || null;
-      let license_path = form?.license_path || null;
-
-      if (photo) {
-        photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
-      }
-      if (cv) {
-        cv_path = await uploadFile("driver-private", user.id, cv, "cv");
-      }
-      if (lic) {
-        license_path = await uploadFile("driver-private", user.id, lic, "license");
-      }
-
-      const { error: pe } = await supabase
-        .from("profiles")
-        .upsert({
-          id: user.id,
-          role: "driver",
-          full_name: form.full_name,
-          phone: form.phone,
-          address: form.address,
-          bio: form.bio,
-          photo_path
-        }, { onConflict: "id" });
-
-      if (pe) throw pe;
-
-      const details = {
-        driver_id: user.id,
-        father_name: form.father_name || "",
-        mother_name: form.mother_name || "",
-        age: form.age ? Number(form.age) : null,
-        experience_years: form.experience_years ? Number(form.experience_years) : 0,
-        license_number: form.license_number,
-        license_type: form.license_type,
-        skills: selectedSkills.join(", "),
-        previous_experience: form.previous_experience,
-        preferred_work_types: form.preferred_work_types,
-        availability_status: form.availability_status,
-        cv_path,
-        license_path
-      };
-
-      const { error: de } = await supabase
-        .from("driver_details")
-        .upsert(details, { onConflict: "driver_id" });
-
-      if (de) throw de;
-
-      setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
-      await refresh();
-      if (onClose) onClose();
-    } catch (e) {
-      setMsg(e.message || "সংরক্ষণ হয়নি");
-      setError(true);
-    }
-
-    setSaving(false);
-  };
-
-  const toggleWork = v => {
-    change(
-      "preferred_work_types",
-      (form.preferred_work_types || []).includes(v)
-        ? form.preferred_work_types.filter(x => x !== v)
-        : [...(form.preferred_work_types || []), v]
-    );
-  };
-
-  return (
-    <form onSubmit={save}>
-      <Panel
-        title="প্রোফাইল এডিট"
-        right={<Btn tone="light" onClick={onClose}>বন্ধ করুন</Btn>}
-      >
-        <div style={formGrid}>
-          <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
-          <Field label="পিতার নাম (ঐচ্ছিক)" value={form.father_name || ""} onChange={e => change("father_name", e.target.value)} />
-          <Field label="মাতার নাম (ঐচ্ছিক)" value={form.mother_name || ""} onChange={e => change("mother_name", e.target.value)} />
-          <Field label="মোবাইল নম্বর" value={form.phone || ""} onChange={e => change("phone", e.target.value)} required />
-          <Field label="বয়স" type="number" value={form.age || ""} onChange={e => change("age", e.target.value)} />
-          <Field label="অভিজ্ঞতা (বছর)" type="number" value={form.experience_years || ""} onChange={e => change("experience_years", e.target.value)} />
-          <Field label="ঠিকানা" value={form.address || ""} onChange={e => change("address", e.target.value)} />
-          <SelectField
-            label="কাজের অবস্থা"
-            value={form.availability_status || "available"}
-            onChange={e => change("availability_status", e.target.value)}
-            options={[
-              { value: "available", label: "কাজ খুঁজছি" },
-              { value: "busy", label: "এখন ব্যস্ত" },
-              { value: "unavailable", label: "এখন কাজ চাই না" }
-            ]}
-          />
-          <Field label="ড্রাইভিং লাইসেন্স নম্বর" value={form.license_number || ""} onChange={e => change("license_number", e.target.value)} />
-          <SelectField
-            label="লাইসেন্সের ধরন"
-            value={form.license_type || ""}
-            onChange={e => change("license_type", e.target.value)}
-            options={[
-              { value: "light", label: "হালকা (Light)" },
-              { value: "medium", label: "মিডিয়াম (Medium)" },
-              { value: "heavy", label: "ভারী (Heavy)" }
-            ]}
-          />
-          <Field label="আগের কাজের অভিজ্ঞতা" value={form.previous_experience || ""} onChange={e => change("previous_experience", e.target.value)} />
-        </div>
-
-        <div style={{
-          marginTop: 18, padding: 14, border: `1px solid ${C.border}`,
-          borderRadius: 10, background: "#fff"
-        }}>
-          <p style={{ fontWeight: 700, color: C.navy, marginTop: 0 }}>
-            গাড়ি চালানোর দক্ষতা
-          </p>
-          <p style={{ fontSize: 13, color: C.muted }}>
-            আপনার দক্ষতা অনুযায়ী এক বা একাধিক অপশন নির্বাচন করুন।
-          </p>
-          {[
-            "চট্টগ্রাম সিটি",
-            "চট্টগ্রাম–ঢাকা হাইওয়ে",
-            "সিটি, হাইওয়ে ও হিল ট্র্যাক"
-          ].map(skill => (
-            <label key={skill} style={{
-              display: "flex", alignItems: "center", gap: 9,
-              marginBottom: 12, cursor: "pointer"
-            }}>
-              <input
-                type="checkbox"
-                checked={selectedSkills.includes(skill)}
-                onChange={() => toggleSkill(skill)}
-              />
-              <span>{skill}</span>
-            </label>
-          ))}
-        </div>
-
-        <div style={{ marginTop: 12 }}>
-          <Field label="নিজের পরিচিতি" as="textarea" value={form.bio || ""} onChange={e => change("bio", e.target.value)} />
-        </div>
-
-        <p style={{ fontWeight: 700 }}>কোন ধরনের কাজ চান?</p>
-        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-          {[
-            ["permanent", "স্থায়ী"],
-            ["substitute", "বিকল্প"],
-            ["part-time", "পার্ট-টাইম"],
-            ["daily", "দৈনিক"],
-            ["weekly", "সাপ্তাহিক"],
-            ["monthly", "মাসিক"]
-          ].map(([v, l]) => (
-            <label key={v}>
-              <input
-                type="checkbox"
-                checked={(form.preferred_work_types || []).includes(v)}
-                onChange={() => toggleWork(v)}
-              />
-              {" "}{l}
-            </label>
-          ))}
-        </div>
-
-        <div style={formGrid}>
-          <Field label="প্রোফাইল ছবি" type="file" accept="image/*" onChange={e => setPhoto(e.target.files[0])} />
-          <Field label="CV (PDF)" type="file" accept=".pdf,.doc,.docx" onChange={e => setCv(e.target.files[0])} />
-          <Field label="লাইসেন্সের ছবি" type="file" accept="image/*,.pdf" onChange={e => setLic(e.target.files[0])} />
-        </div>
-
-        <Notice text={msg} error={error} />
-        <Btn type="submit" disabled={saving}>
-          {saving ? "সংরক্ষণ হচ্ছে..." : "প্রোফাইল সংরক্ষণ করুন"}
-        </Btn>
-      </Panel>
-    </form>
-  );
-}
-
-/* ---------------- DRIVER DASHBOARD (ONE-LINE TABS + MY ID + PHOTO CHANGE + CORNER DELETE) ---------------- */
-
-function DriverDashboard({ user, profile, refresh }) {
-  const [activeTab, setActiveTab] = useState("jobs");
+function DriverDashboard({ user, profile, refresh, section }) {
+  const [subView, setSubView] = useState(null); // null | "jobs" | "duties" | "apps" | "notices"
   const [newJobs, setNewJobs] = useState([]);
   const [newDuties, setNewDuties] = useState([]);
   const [apps, setApps] = useState([]);
-  const [offers, setOffers] = useState([]);
   const [notices, setNotices] = useState([]);
   const [detailsData, setDetailsData] = useState(null);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
-  const [showEditor, setShowEditor] = useState(false);
+
+  const [editingId, setEditingId] = useState(false);
+  const [editForm, setEditForm] = useState({
+    full_name: "",
+    experience_years: "",
+    skills: "",
+    address: ""
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(false);
   const photoInputRef = useRef(null);
 
   const load = async () => {
-    const [jRes, dRes, a, o, n, dd] = await Promise.all([
+    const [jRes, dRes, a, n, dd] = await Promise.all([
       supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
       supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
       supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("owner_offers").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
       supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
       supabase.from("driver_details").select("*").eq("driver_id", user.id).maybeSingle()
     ]);
@@ -1259,11 +1071,69 @@ function DriverDashboard({ user, profile, refresh }) {
     }));
 
     setApps(validApps);
-    setOffers(o.data || []);
     setNotices(n.data || []);
   };
 
   useEffect(() => { load(); }, [user.id]);
+
+  useEffect(() => {
+    setSubView(null);
+    setEditingId(false);
+  }, [section]);
+
+  const startEditMyId = () => {
+    setEditForm({
+      full_name: profile?.full_name || detailsData?.full_name || "",
+      experience_years: detailsData?.experience_years ?? "",
+      skills: detailsData?.skills || "",
+      address: profile?.address || ""
+    });
+    setEditingId(true);
+  };
+
+  const toggleSkill = skill => {
+    const current = Array.from(new Set(
+      (editForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
+    ));
+    const next = current.includes(skill)
+      ? current.filter(s => s !== skill)
+      : [...current, skill];
+    setEditForm(f => ({ ...f, skills: next.join(", ") }));
+  };
+
+  const saveMyId = async e => {
+    e.preventDefault();
+    setSavingEdit(true);
+    setMsg("");
+    setMsgErr(false);
+    try {
+      const { error: pe } = await supabase.from("profiles").upsert({
+        id: user.id,
+        role: "driver",
+        full_name: editForm.full_name,
+        address: editForm.address,
+        photo_path: profile?.photo_path || null
+      }, { onConflict: "id" });
+      if (pe) throw pe;
+
+      const { error: de } = await supabase.from("driver_details").upsert({
+        driver_id: user.id,
+        experience_years: editForm.experience_years ? Number(editForm.experience_years) : 0,
+        skills: editForm.skills
+      }, { onConflict: "driver_id" });
+      if (de) throw de;
+
+      setMsg("আইডি তথ্য সংরক্ষণ হয়েছে।");
+      setEditingId(false);
+      await refresh();
+      await load();
+    } catch (err) {
+      setMsg(err.message || "সংরক্ষণ করা যায়নি।");
+      setMsgErr(true);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handlePhotoChange = async e => {
     const file = e.target.files?.[0];
@@ -1280,7 +1150,7 @@ function DriverDashboard({ user, profile, refresh }) {
         photo_path
       }, { onConflict: "id" });
       if (error) throw error;
-      setMsg("প্রোফাইল ছবি পরিবর্তন হয়েছে।");
+      setMsg("ছবি পরিবর্তন হয়েছে।");
       await refresh();
       await load();
     } catch (err) {
@@ -1293,7 +1163,7 @@ function DriverDashboard({ user, profile, refresh }) {
   };
 
   const handleDeleteId = async () => {
-    if (!window.confirm("আপনি কি আপনার ড্রাইভার আইডি প্রোফাইল ডিলিট করতে চান?")) return;
+    if (!window.confirm("আপনি কি আপনার ড্রাইভার আইডি ডিলিট করতে চান?")) return;
     setDeletingId(true);
     setMsg("");
     setMsgErr(false);
@@ -1302,11 +1172,11 @@ function DriverDashboard({ user, profile, refresh }) {
       if (de) throw de;
       const { error: pe } = await supabase.from("profiles").update({
         address: null,
-        bio: null,
         photo_path: null
       }).eq("id", user.id);
       if (pe) throw pe;
-      setMsg("ড্রাইভার আইডি প্রোফাইল ডিলিট করা হয়েছে।");
+      setMsg("ড্রাইভার আইডি ডিলিট করা হয়েছে।");
+      setEditingId(false);
       await refresh();
       await load();
     } catch (err) {
@@ -1339,13 +1209,6 @@ function DriverDashboard({ user, profile, refresh }) {
     }
   };
 
-  const answerOffer = async (id, status) => {
-    const { error } = await supabase.from("owner_offers").update({ status }).eq("id", id);
-    setMsg(error ? error.message : "আপনার উত্তর পাঠানো হয়েছে।");
-    setMsgErr(!!error);
-    load();
-  };
-
   const cancelApp = async id => {
     const reason = window.prompt("আবেদন বাতিলের কারণ লিখুন:");
     if (!reason) return;
@@ -1365,187 +1228,170 @@ function DriverDashboard({ user, profile, refresh }) {
     load();
   };
 
-  const driverTabs = [
-    ["jobs", "নতুন চাকরি"],
-    ["duties", "বদলি ডিউটি"],
-    ["offers", "কাজের অনুরোধ"],
-    ["apps", "আমার আবেদন"],
-    ["notices", "নোটিফিকেশন"],
-    ["myid", "আমার আইডি"]
-  ];
-
-  const driverSkillsText = Array.from(new Set(
+  const skillsText = Array.from(new Set(
     (detailsData?.skills || "").split(",").map(s => s.trim()).filter(Boolean)
   )).join(", ");
 
-  return <div>
-    {/* ওপরে এক লাইনে সব অপশন */}
-    <div style={{
-      display: "flex", gap: 8, overflowX: "auto", whiteSpace: "nowrap",
-      paddingBottom: 6, marginBottom: 14, scrollbarWidth: "thin"
-    }}>
-      {driverTabs.map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => { setActiveTab(key); setShowEditor(false); }}
-          style={{
-            padding: "9px 13px", borderRadius: 9, flexShrink: 0,
-            border: `1px solid ${C.border}`,
-            background: activeTab === key ? C.navy : "#fff",
-            color: activeTab === key ? "#fff" : C.navy,
-            fontWeight: 700, fontSize: 14, cursor: "pointer"
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+  const selectedSkills = Array.from(new Set(
+    (editForm.skills || "").split(",").map(s => s.trim()).filter(Boolean)
+  ));
 
+  return <div>
     <Notice text={msg} error={msgErr} />
 
-    {activeTab === "jobs" && (
-      <Panel title="নতুন চাকরি">
-        {newJobs.length ? (
-          <div style={cardsGrid}>
-            {newJobs.map(x => (
-              <article key={x.id} style={cardStyle}>
-                <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
-                <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
-                <p>বেতন: <b>{money(x.salary)}</b></p>
-                {x.description && <p>{x.description}</p>}
-                <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
-              </article>
-            ))}
-          </div>
-        ) : "নতুন কোনো চাকরি নেই।"}
-      </Panel>
-    )}
-
-    {activeTab === "duties" && (
-      <Panel title="নতুন বদলি ডিউটি">
-        {newDuties.length ? (
-          <div style={cardsGrid}>
-            {newDuties.map(x => (
-              <article key={x.id} style={cardStyle}>
-                <h3>{x.vehicle_type || "গাড়ি"} বদলি ডিউটি</h3>
-                <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
-                {x.destination && <p>গন্তব্য: {x.destination}</p>}
-                {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
-                <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
-                {x.details && <p>{x.details}</p>}
-                <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
-              </article>
-            ))}
-          </div>
-        ) : "নতুন কোনো বদলি ডিউটি নেই।"}
-      </Panel>
-    )}
-
-    {activeTab === "offers" && (
-      <Panel title="মালিকের কাজের অনুরোধ">
-        {offers.length ? offers.map(o => <div key={o.id} style={listRow}>
-          <div>
-            <b>{o.title}</b>
-            <p>{o.vehicle_type} · {o.work_type} · {o.location}</p>
-            <p>প্রস্তাবিত বেতন: {money(o.proposed_pay)} · অবস্থা: {o.status}</p>
-            <small>{o.details}</small>
-          </div>
-          {o.status === "pending" && <div style={{ display: "flex", gap: 7 }}>
-            <Btn onClick={() => answerOffer(o.id, "accepted")}><CheckCircle size={15} /> গ্রহণ</Btn>
-            <Btn tone="red" onClick={() => answerOffer(o.id, "rejected")}><XCircle size={15} /> প্রত্যাখ্যান</Btn>
-          </div>}
-        </div>) : "এখনো কোনো অনুরোধ আসেনি।"}
-      </Panel>
-    )}
-
-    {activeTab === "apps" && (
-      <Panel title="আমার আবেদন">
-        {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
-          <div>
-            <b>
-              {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
-              {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
-            </b>
-            <p>অবস্থা: {a.status}</p>
-            {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
-          </div>
-          <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-            {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
-            <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
-          </div>
-        </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
-      </Panel>
-    )}
-
-    {activeTab === "notices" && (
-      <Panel title="নোটিফিকেশন">
-        {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
-          <div><b>{n.title}</b><p>{n.message}</p></div>
-        </div>) : "নতুন নোটিফিকেশন নেই।"}
-      </Panel>
-    )}
-
-    {activeTab === "myid" && (
+    {/* ২/ ড্যাশবোর্ড: নতুন চাকরি, বদলি ডিউটি, আমার আবেদন, নোটিফিকেশন */}
+    {section === "dashboard" && (
       <>
+        <h1>ড্যাশবোর্ড</h1>
+
+        {!subView && (
+          <div style={cardsGrid}>
+            <div onClick={() => setSubView("jobs")} style={{ ...cardStyle, cursor: "pointer" }}>
+              <h3 style={{ margin: 0, color: C.navy }}>নতুন চাকরি</h3>
+              <p style={{ margin: 0, color: C.muted }}>নতুন চাকরির বিজ্ঞাপন দেখুন ({newJobs.length})</p>
+            </div>
+
+            <div onClick={() => setSubView("duties")} style={{ ...cardStyle, cursor: "pointer" }}>
+              <h3 style={{ margin: 0, color: C.navy }}>বদলি ডিউটি</h3>
+              <p style={{ margin: 0, color: C.muted }}>নতুন বদলি ডিউটি দেখুন ({newDuties.length})</p>
+            </div>
+
+            <div onClick={() => setSubView("apps")} style={{ ...cardStyle, cursor: "pointer" }}>
+              <h3 style={{ margin: 0, color: C.navy }}>আমার আবেদন</h3>
+              <p style={{ margin: 0, color: C.muted }}>আপনার করা আবেদন দেখুন ({apps.length})</p>
+            </div>
+
+            <div onClick={() => setSubView("notices")} style={{ ...cardStyle, cursor: "pointer" }}>
+              <h3 style={{ margin: 0, color: C.navy }}>নোটিফিকেশন</h3>
+              <p style={{ margin: 0, color: C.muted }}>নতুন নোটিফিকেশন দেখুন ({notices.length})</p>
+            </div>
+          </div>
+        )}
+
+        {subView === "jobs" && (
+          <Panel title="নতুন চাকরি" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+            {newJobs.length ? (
+              <div style={cardsGrid}>
+                {newJobs.map(x => (
+                  <article key={x.id} style={cardStyle}>
+                    <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
+                    <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
+                    <p>বেতন: <b>{money(x.salary)}</b></p>
+                    {x.description && <p>{x.description}</p>}
+                    <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
+                  </article>
+                ))}
+              </div>
+            ) : "নতুন কোনো চাকরি নেই।"}
+          </Panel>
+        )}
+
+        {subView === "duties" && (
+          <Panel title="বদলি ডিউটি" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+            {newDuties.length ? (
+              <div style={cardsGrid}>
+                {newDuties.map(x => (
+                  <article key={x.id} style={cardStyle}>
+                    <h3>{x.vehicle_type || "গাড়ি"} বদলি ডিউটি</h3>
+                    <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
+                    {x.destination && <p>গন্তব্য: {x.destination}</p>}
+                    {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+                    <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
+                    {x.details && <p>{x.details}</p>}
+                    <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
+                  </article>
+                ))}
+              </div>
+            ) : "নতুন কোনো বদলি ডিউটি নেই।"}
+          </Panel>
+        )}
+
+        {subView === "apps" && (
+          <Panel title="আমার আবেদন" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+            {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
+              <div>
+                <b>
+                  {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
+                  {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
+                </b>
+                <p>অবস্থা: {a.status}</p>
+                {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
+              </div>
+              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
+                <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
+              </div>
+            </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
+          </Panel>
+        )}
+
+        {subView === "notices" && (
+          <Panel title="নোটিফিকেশন" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+            {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
+              <div><b>{n.title}</b><p>{n.message}</p></div>
+            </div>) : "নতুন নোটিফিকেশন নেই।"}
+          </Panel>
+        )}
+      </>
+    )}
+
+    {/* ৩/ আমার প্রোফাইল: প্রোফাইল ডিটেল */}
+    {section === "profile" && (
+      <>
+        <h1>আমার প্রোফাইল</h1>
+        <Panel title="প্রোফাইল ডিটেল">
+          <div style={cardStyle}>
+            {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ড্রাইভার" style={{
+              width: 82, height: 82, objectFit: "cover", borderRadius: "50%"
+            }} />}
+            <h3 style={{ margin: 0, color: C.navy }}>{profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}</h3>
+            <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
+            <p style={{ margin: 0 }}>{skillsText || "দক্ষতা উল্লেখ নেই"}</p>
+            <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
+          </div>
+        </Panel>
+      </>
+    )}
+
+    {/* ৪/ আমার আইডি: ছবি সহ প্রোফাইল, যেখানে ছবি বদলানো ও এডিট/ডিলিট অপশন থাকে */}
+    {section === "myid" && (
+      <>
+        <h1>আমার আইডি</h1>
         <Panel
           title="আমার আইডি"
           right={
-            <Btn tone="light" onClick={() => setShowEditor(v => !v)}>
-              <Pencil size={15} /> {showEditor ? "এডিট বন্ধ করুন" : "প্রোফাইল এডিট"}
-            </Btn>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                style={{ display: "none" }}
+              />
+              <Btn
+                tone="light"
+                disabled={photoUploading}
+                onClick={() => photoInputRef.current?.click()}
+              >
+                <Camera size={15} /> {photoUploading ? "ছবি বদলানো হচ্ছে..." : "ছবি পরিবর্তন"}
+              </Btn>
+              <Btn tone="light" onClick={startEditMyId}>
+                <Pencil size={15} /> এডিট
+              </Btn>
+            </div>
           }
           style={{ position: "relative", paddingBottom: 56 }}
         >
-          <p style={{ color: C.muted, marginTop: 0, fontSize: 13 }}>
-            শুধু ড্রাইভারের প্রকাশ্য তথ্য দেখানো হবে। ব্যক্তিগত তথ্য অনুমতি ছাড়া প্রকাশ করা হবে না।
-          </p>
-
-          <div style={{ display: "grid", gap: 10 }}>
-            <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-              {profile?.photo_path ? (
-                <img
-                  src={publicPhoto(profile.photo_path)}
-                  alt="ড্রাইভার"
-                  style={{ width: 78, height: 78, borderRadius: "50%", objectFit: "cover", border: `2px solid ${C.border}` }}
-                />
-              ) : (
-                <div style={{
-                  width: 78, height: 78, borderRadius: "50%", background: C.pale,
-                  display: "grid", placeItems: "center", color: C.navy, fontWeight: 800
-                }}>
-                  ছবি নেই
-                </div>
-              )}
-
-              <div>
-                <input
-                  ref={photoInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoChange}
-                  style={{ display: "none" }}
-                />
-                <Btn
-                  tone="light"
-                  disabled={photoUploading}
-                  onClick={() => photoInputRef.current?.click()}
-                  style={{ padding: "8px 12px", fontSize: 13 }}
-                >
-                  <Camera size={15} /> {photoUploading ? "ছবি বদলানো হচ্ছে..." : "ছবি পরিবর্তন করুন"}
-                </Btn>
-              </div>
-            </div>
-
-            <h3 style={{ margin: "6px 0 0", color: C.navy }}>
-              {profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}
-            </h3>
+          <div style={{ display: "grid", gap: 8 }}>
+            {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ড্রাইভার" style={{
+              width: 82, height: 82, objectFit: "cover", borderRadius: "50%"
+            }} />}
+            <h3 style={{ margin: 0, color: C.navy }}>{profile?.full_name || detailsData?.full_name || "নাম দেওয়া হয়নি"}</h3>
             <p style={{ margin: 0 }}>{detailsData?.experience_years || 0} বছর অভিজ্ঞতা</p>
-            <p style={{ margin: 0 }}>{driverSkillsText || "দক্ষতা উল্লেখ নেই"}</p>
+            <p style={{ margin: 0 }}>{skillsText || "দক্ষতা উল্লেখ নেই"}</p>
             <p style={{ margin: 0 }}><MapPin size={14} /> {profile?.address || "ঠিকানা নেই"}</p>
           </div>
 
-          {/* কার্ডের ঠিক এক কোণে আইডি ডিলিট বাটন */}
           <button
             type="button"
             disabled={deletingId}
@@ -1558,18 +1404,58 @@ function DriverDashboard({ user, profile, refresh }) {
               display: "inline-flex", alignItems: "center", gap: 6
             }}
           >
-            <Trash2 size={14} /> {deletingId ? "ডিলিট হচ্ছে..." : "আইডি ডিলিট"}
+            <Trash2 size={14} /> {deletingId ? "ডিলিট হচ্ছে..." : "ডিলিট"}
           </button>
         </Panel>
 
-        {showEditor && (
-          <DriverProfileEditor
-            user={user}
-            profile={profile}
-            detailsData={detailsData}
-            refresh={async () => { await refresh(); await load(); }}
-            onClose={() => setShowEditor(false)}
-          />
+        {editingId && (
+          <form onSubmit={saveMyId}>
+            <Panel title="আইডি এডিট" right={<Btn tone="light" onClick={() => setEditingId(false)}>বন্ধ করুন</Btn>}>
+              <div style={formGrid}>
+                <Field
+                  label="পূর্ণ নাম"
+                  value={editForm.full_name}
+                  onChange={e => setEditForm(f => ({ ...f, full_name: e.target.value }))}
+                  required
+                />
+                <Field
+                  label="অভিজ্ঞতা (বছর)"
+                  type="number"
+                  value={editForm.experience_years}
+                  onChange={e => setEditForm(f => ({ ...f, experience_years: e.target.value }))}
+                />
+                <Field
+                  label="ঠিকানা"
+                  value={editForm.address}
+                  onChange={e => setEditForm(f => ({ ...f, address: e.target.value }))}
+                />
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <p style={{ fontWeight: 700, color: C.navy, marginBottom: 8 }}>দক্ষতা</p>
+                {[
+                  "চট্টগ্রাম সিটি",
+                  "চট্টগ্রাম–ঢাকা হাইওয়ে",
+                  "সিটি, হাইওয়ে ও হিল ট্র্যাক"
+                ].map(skill => (
+                  <label key={skill} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedSkills.includes(skill)}
+                      onChange={() => toggleSkill(skill)}
+                    />
+                    <span>{skill}</span>
+                  </label>
+                ))}
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <Btn type="submit" disabled={savingEdit}>
+                  {savingEdit ? "সংরক্ষণ হচ্ছে..." : "সংরক্ষণ করুন"}
+                </Btn>
+              </div>
+            </Panel>
+          </form>
         )}
       </>
     )}
@@ -1750,11 +1636,11 @@ function OwnerDashboard({ user, profile }) {
 
   return <div>
     <Panel title="মালিকের ড্যাশবোর্ড" right={<span style={{ color: C.muted }}>{profile?.full_name || "মালিক"}</span>}>
-      <div style={{ display: "flex", gap: 8, overflowX: "auto", whiteSpace: "nowrap", paddingBottom: 4 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {tabs.map(([v, l]) => <button key={v} onClick={() => setTab(v)} style={{
           padding: "9px 12px", borderRadius: 8, border: `1px solid ${C.border}`,
           background: tab === v ? C.navy : "#fff",
-          color: tab === v ? "#fff" : C.navy, fontWeight: 700, flexShrink: 0
+          color: tab === v ? "#fff" : C.navy, fontWeight: 700
         }}>{l}</button>)}
       </div>
     </Panel>
@@ -1916,13 +1802,20 @@ function PrivateInfo({ info }) {
   </div>;
 }
 
-function Dashboard({ user, profile, refresh }) {
+function Dashboard({ user, profile, refresh, driverSection }) {
   const role = profile?.role || user.user_metadata?.role || "driver";
   return <div style={mainStyle}>
-    <h1>আমার ড্যাশবোর্ড</h1>
     {role === "owner"
-      ? <OwnerDashboard user={user} profile={profile} />
-      : <DriverDashboard user={user} profile={profile} refresh={refresh} />}
+      ? <>
+          <h1>আমার ড্যাশবোর্ড</h1>
+          <OwnerDashboard user={user} profile={profile} />
+        </>
+      : <DriverDashboard
+          user={user}
+          profile={profile}
+          refresh={refresh}
+          section={driverSection}
+        />}
   </div>;
 }
 
@@ -1933,6 +1826,7 @@ function App() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [driverSection, setDriverSection] = useState("dashboard");
 
   const refresh = async () => {
     const { data: { user: u } } = await supabase.auth.getUser();
@@ -1996,6 +1890,7 @@ function App() {
     await supabase.auth.signOut();
     setUser(null);
     setProfile(null);
+    setDriverSection("dashboard");
     navigate("/");
   };
 
@@ -2006,7 +1901,13 @@ function App() {
     background: "#062C58", color: C.navy,
     fontFamily: "'Hind Siliguri',Arial,sans-serif"
   }}>
-    <Header user={user} role={profile?.role} signOut={signOut} />
+    <Header
+      user={user}
+      role={profile?.role}
+      signOut={signOut}
+      driverSection={driverSection}
+      setDriverSection={setDriverSection}
+    />
 
     <main className="app-main" style={{ flex: "1 0 auto", background: C.bg }}>
       <Routes>
@@ -2020,7 +1921,12 @@ function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/dashboard" element={
           user
-            ? <Dashboard user={user} profile={profile} refresh={refresh} />
+            ? <Dashboard
+                user={user}
+                profile={profile}
+                refresh={refresh}
+                driverSection={driverSection}
+              />
             : <Auth mode="login" refresh={refresh} />
         } />
         <Route path="*" element={<Home />} />

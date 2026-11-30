@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
@@ -967,10 +967,10 @@ function DriverSearch() {
   </div>;
 }
 
-/* ---------------- DRIVER PROFILE ---------------- */
+/* ---------------- DRIVER PROFILE EDITOR (OPENS ON EDIT BUTTON) ---------------- */
 
-function DriverProfile({ user, profile, refresh }) {
-  const [form, setForm] = useState({
+function DriverProfileEditor({ user, profile, refresh, onClose }) {
+  const emptyForm = {
     full_name: "",
     father_name: "",
     mother_name: "",
@@ -985,14 +985,16 @@ function DriverProfile({ user, profile, refresh }) {
     previous_experience: "",
     preferred_work_types: ["permanent", "substitute"],
     availability_status: "available"
-  });
+  };
 
+  const [form, setForm] = useState(emptyForm);
   const [photo, setPhoto] = useState(null);
   const [cv, setCv] = useState(null);
   const [lic, setLic] = useState(null);
   const [msg, setMsg] = useState("");
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -1000,7 +1002,7 @@ function DriverProfile({ user, profile, refresh }) {
     const loadDriverProfile = async () => {
       if (!user?.id) return;
 
-      const { data: details, error } = await supabase
+      const { data: details, error: err } = await supabase
         .from("driver_details")
         .select("*")
         .eq("driver_id", user.id)
@@ -1008,8 +1010,8 @@ function DriverProfile({ user, profile, refresh }) {
 
       if (!active) return;
 
-      if (error) {
-        console.error("Driver details load error:", error);
+      if (err) {
+        console.error("Driver details load error:", err);
         return;
       }
 
@@ -1050,6 +1052,50 @@ function DriverProfile({ user, profile, refresh }) {
     change("skills", updated.join(", "));
   };
 
+  const handleDeleteProfile = async () => {
+    if (!window.confirm("আপনি কি আপনার ড্রাইভার প্রোফাইল তথ্য ডিলিট করতে চান?")) return;
+
+    setDeleting(true);
+    setMsg("");
+    setError(false);
+
+    try {
+      const { error: de } = await supabase
+        .from("driver_details")
+        .delete()
+        .eq("driver_id", user.id);
+
+      if (de) throw de;
+
+      const { error: pe } = await supabase
+        .from("profiles")
+        .update({
+          address: null,
+          bio: null,
+          photo_path: null
+        })
+        .eq("id", user.id);
+
+      if (pe) throw pe;
+
+      setForm({
+        ...emptyForm,
+        full_name: profile?.full_name || "",
+        phone: profile?.phone || ""
+      });
+      setPhoto(null);
+      setCv(null);
+      setLic(null);
+      setMsg("ড্রাইভার প্রোফাইল ডিলিট করা হয়েছে।");
+      await refresh();
+    } catch (e) {
+      setMsg(e.message || "প্রোফাইল ডিলিট করা যায়নি");
+      setError(true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const save = async e => {
     e.preventDefault();
     setSaving(true);
@@ -1058,8 +1104,8 @@ function DriverProfile({ user, profile, refresh }) {
 
     try {
       let photo_path = profile?.photo_path || null;
-      let cv_path = profile?.cv_path || null;
-      let license_path = profile?.license_path || null;
+      let cv_path = form?.cv_path || null;
+      let license_path = form?.license_path || null;
 
       if (photo) {
         photo_path = await uploadFile("driver-photos", user.id, photo, "profile");
@@ -1109,6 +1155,7 @@ function DriverProfile({ user, profile, refresh }) {
 
       setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       await refresh();
+      if (onClose) onClose();
     } catch (e) {
       setMsg(e.message || "সংরক্ষণ হয়নি");
       setError(true);
@@ -1128,7 +1175,17 @@ function DriverProfile({ user, profile, refresh }) {
 
   return (
     <form onSubmit={save}>
-      <Panel title="ড্রাইভারের প্রোফাইল">
+      <Panel
+        title="প্রোফাইল এডিট"
+        right={
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Btn tone="red" onClick={handleDeleteProfile} disabled={deleting}>
+              <Trash2 size={15} /> {deleting ? "ডিলিট হচ্ছে..." : "প্রোফাইল ডিলিট"}
+            </Btn>
+            <Btn tone="light" onClick={onClose}>বন্ধ করুন</Btn>
+          </div>
+        }
+      >
         <div style={formGrid}>
           <Field label="পূর্ণ নাম" value={form.full_name || ""} onChange={e => change("full_name", e.target.value)} required />
           <Field label="পিতার নাম (ঐচ্ছিক)" value={form.father_name || ""} onChange={e => change("father_name", e.target.value)} />
@@ -1230,27 +1287,36 @@ function DriverProfile({ user, profile, refresh }) {
   );
 }
 
-/* ---------------- DRIVER DASHBOARD ---------------- */
+/* ---------------- DRIVER DASHBOARD (NEW JOBS FIRST + EDIT BUTTON) ---------------- */
 
 function DriverDashboard({ user, profile, refresh }) {
+  const [newJobs, setNewJobs] = useState([]);
+  const [newDuties, setNewDuties] = useState([]);
   const [apps, setApps] = useState([]);
   const [offers, setOffers] = useState([]);
   const [notices, setNotices] = useState([]);
   const [msg, setMsg] = useState("");
+  const [showProfileEditor, setShowProfileEditor] = useState(false);
+  const editorRef = useRef(null);
 
   const load = async () => {
-    const [a, o, n, openJobs, openDuties] = await Promise.all([
+    const [jRes, dRes, a, o, n] = await Promise.all([
+      supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
+      supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
       supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
       supabase.from("owner_offers").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("jobs").select("id,title,location,salary,status"),
-      supabase.from("substitute_duties").select("id,vehicle_type,location,duty_date,pay,status")
+      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
     ]);
 
-    const jobMap = new Map((openJobs.data || []).map(x => [x.id, x]));
-    const dutyMap = new Map((openDuties.data || []).map(x => [x.id, x]));
+    const jobList = jRes.data || [];
+    const dutyList = dRes.data || [];
 
-    // যে পোস্ট ডিলিট হয়ে গেছে তার আবেদন লিস্ট থেকে বাদ দেওয়া হচ্ছে
+    setNewJobs(jobList);
+    setNewDuties(dutyList);
+
+    const jobMap = new Map(jobList.map(x => [x.id, x]));
+    const dutyMap = new Map(dutyList.map(x => [x.id, x]));
+
     const validApps = (a.data || []).filter(item => {
       if (item.listing_type === "job") return jobMap.has(item.listing_id);
       if (item.listing_type === "substitute_duty") return dutyMap.has(item.listing_id);
@@ -1266,6 +1332,29 @@ function DriverDashboard({ user, profile, refresh }) {
   };
 
   useEffect(() => { load(); }, [user.id]);
+
+  const applyPost = async (listingType, id) => {
+    setMsg("");
+    const { error } = await supabase.from("applications").insert({
+      listing_type: listingType,
+      listing_id: id,
+      driver_id: user.id,
+      message: ""
+    });
+    if (error?.code === "23505") setMsg("আপনি ইতিমধ্যে এই পোস্টে আবেদন করেছেন।");
+    else if (error) setMsg(error.message);
+    else {
+      setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
+      load();
+    }
+  };
+
+  const openProfileEdit = () => {
+    setShowProfileEditor(true);
+    setTimeout(() => {
+      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  };
 
   const answerOffer = async (id, status) => {
     const { error } = await supabase.from("owner_offers").update({ status }).eq("id", id);
@@ -1291,7 +1380,64 @@ function DriverDashboard({ user, profile, refresh }) {
   };
 
   return <div>
-    <DriverProfile user={user} profile={profile} refresh={refresh} />
+    <div style={{
+      display: "flex", justifyContent: "space-between", alignItems: "center",
+      gap: 10, marginBottom: 14, flexWrap: "wrap"
+    }}>
+      <span style={{ color: C.muted, fontWeight: 700 }}>
+        {profile?.full_name || "ড্রাইভার"}
+      </span>
+      <Btn tone="light" onClick={openProfileEdit}>
+        <Pencil size={15} /> প্রোফাইল এডিট
+      </Btn>
+    </div>
+
+    <Notice text={msg} />
+
+    {showProfileEditor && (
+      <div ref={editorRef}>
+        <DriverProfileEditor
+          user={user}
+          profile={profile}
+          refresh={refresh}
+          onClose={() => setShowProfileEditor(false)}
+        />
+      </div>
+    )}
+
+    <Panel title="নতুন চাকরি">
+      {newJobs.length ? (
+        <div style={cardsGrid}>
+          {newJobs.map(x => (
+            <article key={x.id} style={cardStyle}>
+              <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
+              <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
+              <p>বেতন: <b>{money(x.salary)}</b></p>
+              {x.description && <p>{x.description}</p>}
+              <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
+            </article>
+          ))}
+        </div>
+      ) : "নতুন কোনো চাকরি নেই।"}
+    </Panel>
+
+    <Panel title="নতুন বদলি ডিউটি">
+      {newDuties.length ? (
+        <div style={cardsGrid}>
+          {newDuties.map(x => (
+            <article key={x.id} style={cardStyle}>
+              <h3>{x.vehicle_type || "গাড়ি"} বদলি ডিউটি</h3>
+              <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
+              {x.destination && <p>গন্তব্য: {x.destination}</p>}
+              {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+              <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
+              {x.details && <p>{x.details}</p>}
+              <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
+            </article>
+          ))}
+        </div>
+      ) : "নতুন কোনো বদলি ডিউটি নেই।"}
+    </Panel>
 
     <Panel title="মালিকের কাজের অনুরোধ">
       {offers.length ? offers.map(o => <div key={o.id} style={listRow}>
@@ -1330,7 +1476,6 @@ function DriverDashboard({ user, profile, refresh }) {
         <div><b>{n.title}</b><p>{n.message}</p></div>
       </div>) : "নতুন নোটিফিকেশন নেই।"}
     </Panel>
-    <Notice text={msg} />
   </div>;
 }
 
@@ -1431,7 +1576,6 @@ function OwnerDashboard({ user, profile }) {
   const deletePost = async (type, id) => {
     if (!window.confirm("এই পোস্টটি এবং এর সাথে যুক্ত আবেদনগুলো ডিলিট করবেন?")) return;
 
-    // আগে সংশ্লিষ্ট আবেদন ডিলিট করা হচ্ছে যাতে ড্রাইভার বা ওনার প্যানেলে ডিলিট হওয়া পোস্টের আবেদন না থাকে
     const listingType = type === "jobs" ? "job" : "substitute_duty";
     await supabase.from("applications").delete().eq("listing_type", listingType).eq("listing_id", id);
 

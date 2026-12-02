@@ -10,6 +10,8 @@ import {
 import { supabase, isSupabaseConfigured } from "./supabase";
 
 const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
+const SUPABASE_PROJECT_REF = "mqgyfjxzmurrmxkpakbb";
+const SEND_PUSH_URL = `https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-push`;
 
 /* ============================================================================
    [PUSH-1] এখানে আপনার দেওয়া PUBLIC KEY-এর অংশ বসানো আছে।
@@ -28,41 +30,64 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray;
 }
 
+async function ensureServiceWorkerReady() {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    throw new Error("এই ব্রাউজারে Service Worker সাপোর্ট করে না।");
+  }
+  const existingReg = await navigator.serviceWorker.getRegistration();
+  if (existingReg) {
+    return await navigator.serviceWorker.ready;
+  }
+  const swPath = `${import.meta.env.BASE_URL || "/"}sw.js`.replace(/\/{2,}/g, "/");
+  await navigator.serviceWorker.register(swPath);
+  return await navigator.serviceWorker.ready;
+}
+
 /* ============================================================================
    [PUSH-2] পুশ সাবস্ক্রিপশন নিয়ে Supabase `push_subscriptions`-এ সেভ করার ফাংশন
    ============================================================================ */
 async function subscribeUserToPush(userId, options = {}) {
   const silent = !!options.silent;
-  if (!userId) return false;
+  if (!userId) {
+    if (!silent) alert("আগে লগইন করুন।");
+    return false;
+  }
 
-  if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.length < 60) {
+  if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.trim().length < 65) {
     if (!silent) {
       alert("আগে App.jsx-এ VAPID_PUBLIC_KEY-এর বাকি শেষের অংশটুকু জুড়ে নিন।");
     }
     return false;
   }
 
-  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     if (!silent) {
-      alert("এই ব্রাউজারে পুশ নোটিফিকেশন সাপোর্ট করে না।");
+      alert("এই ব্রাউজারে পুশ নোটিফিকেশন সাপোর্ট করে না। Chrome বা Edge ব্রাউজার ব্যবহার করুন।");
     }
     return false;
   }
 
-  let permission = Notification.permission;
-  if (permission === "default") {
-    permission = await Notification.requestPermission();
-  }
-
-  if (permission !== "granted") {
+  if (Notification.permission === "denied") {
     if (!silent) {
-      alert("পুশ নোটিফিকেশন চালু করতে হলে ব্রাউজারে Allow (অনুমতি) দিতে হবে।");
+      alert("এই সাইটের নোটিফিকেশন ব্রাউজারে Block করা আছে। ব্রাউজারের Site Settings থেকে Notification Allow করুন।");
     }
     return false;
   }
 
   try {
-    const registration = await navigator.serviceWorker.ready;
+    let permission = Notification.permission;
+    if (permission === "default") {
+      permission = await Notification.requestPermission();
+    }
+
+    if (permission !== "granted") {
+      if (!silent) {
+        alert("পুশ নোটিফিকেশন চালু করতে হলে ব্রাউজারে Allow (অনুমতি) দিতে হবে।");
+      }
+      return false;
+    }
+
+    const registration = await ensureServiceWorkerReady();
     let subscription = await registration.pushManager.getSubscription();
 
     if (!subscription) {
@@ -96,7 +121,7 @@ async function subscribeUserToPush(userId, options = {}) {
 
     if (error) {
       console.error("Push subscription save error:", error);
-      if (!silent) alert("পুশ নোটিফিকেশন সংরক্ষণ করা যায়নি।");
+      if (!silent) alert(`পুশ নোটিফিকেশন সংরক্ষণ করা যায়নি: ${error.message}`);
       return false;
     }
 
@@ -107,7 +132,7 @@ async function subscribeUserToPush(userId, options = {}) {
   } catch (err) {
     console.error("Push subscribe error:", err);
     if (!silent) {
-      alert("নোটিফিকেশন চালু করা যায়নি। আবার চেষ্টা করুন।");
+      alert(`নোটিফিকেশন চালু করা যায়নি: ${err?.message || "আবার চেষ্টা করুন।"}`);
     }
     return false;
   }
@@ -135,8 +160,8 @@ function PushPromptBanner({ userId, darkMode, onEnabled }) {
       }
 
       try {
-        const reg = await navigator.serviceWorker.ready;
-        const existingSub = await reg.pushManager.getSubscription();
+        const reg = await navigator.serviceWorker.getRegistration();
+        const existingSub = reg ? await reg.pushManager.getSubscription() : null;
         if (active && (!existingSub || Notification.permission !== "granted")) {
           setVisible(true);
         }
@@ -689,9 +714,6 @@ function SideDrawer({
           <Bell size={17} /> {language === "en" ? "Notifications" : "নোটিফিকেশন"}
         </button>
 
-        {/* ====================================================================
-            [PUSH-3] ৩ ডট / ড্রয়ার মেনুতে "নোটিফিকেশন চালু করুন" বাটন
-           ==================================================================== */}
         {user && (
           <button
             type="button"
@@ -2652,9 +2674,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
 
     {section === "dashboard" && (
       <>
-        {/* ====================================================================
-            [PUSH-3] ড্রাইভার ড্যাশবোর্ড লাইনে "নোটিফিকেশন চালু করুন" বাটন
-           ==================================================================== */}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
           <h1 style={{ margin: 0 }}>ড্যাশবোর্ড</h1>
           <Btn tone="green" onClick={() => subscribeUserToPush(user?.id, { silent: false })}>
@@ -3711,9 +3730,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
           title="ড্যাশবোর্ড"
           right={
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              {/* ==================================================================
-                  [PUSH-3] মালিক ড্যাশবোর্ড লাইনে "নোটিফিকেশন চালু করুন" বাটন
-                 ================================================================== */}
               <Btn tone="green" onClick={() => subscribeUserToPush(user?.id, { silent: false })}>
                 <Bell size={16} /> নোটিফিকেশন চালু করুন
               </Btn>

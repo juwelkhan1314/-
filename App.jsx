@@ -107,17 +107,11 @@ async function subscribeUserToPush(userId, options = {}) {
       return false;
     }
 
-    const { error } = await supabase
-      .from("push_subscriptions")
-      .upsert(
-        {
-          user_id: userId,
-          endpoint,
-          p256dh,
-          auth,
-        },
-        { onConflict: "endpoint" }
-      );
+        const { error } = await supabase.rpc("save_push_subscription", {
+      p_endpoint: endpoint,
+      p_p256dh: p256dh,
+      p_auth: auth,
+    });
 
     if (error) {
       console.error("Push subscription save error:", error);

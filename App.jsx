@@ -21,6 +21,41 @@ const SKILL_OPTIONS = [
 
 const WORK_TYPE_OPTIONS = ["স্থায়ী", "বিকল্প", "পার্ট-টাইম", "দৈনিক", "সাপ্তাহিক", "মাসিক"];
 
+const JOB_POSITION_OPTIONS = [
+  { value: "ড্রাইভার", label: "ড্রাইভার" },
+  { value: "হেলপার", label: "হেলপার" }
+];
+
+const VEHICLE_TYPE_OPTIONS = [
+  { value: "কার", label: "কার" },
+  { value: "মাইক্রো", label: "মাইক্রো" },
+  { value: "পিকাপ", label: "পিকাপ" },
+  { value: "হেভি গাড়ি", label: "হেভি গাড়ি" }
+];
+
+const MEAL_OPTIONS = [
+  { value: "দুপুর লান্স", label: "দুপুর লান্স" },
+  { value: "রাতে ডিনার", label: "রাতে ডিনার" },
+  { value: "দুপুর+রাত", label: "দুপুর+রাত" },
+  { value: "শুধু নাস্তা", label: "শুধু নাস্তা" },
+  { value: "কিছুই নাই", label: "কিছুই নাই" }
+];
+
+const DESTINATION_OPTIONS = [
+  { value: "চট্টগ্রাম সিটি", label: "চট্টগ্রাম সিটি" },
+  { value: "সিটি বাহিরে", label: "সিটি বাহিরে" }
+];
+
+const DUTY_HOUR_OPTIONS = [
+  { value: "", label: "ঘণ্টা নির্বাচন করুন" },
+  { value: "2", label: "২" },
+  { value: "4", label: "৪" },
+  { value: "6", label: "৬" },
+  { value: "8", label: "৮" },
+  { value: "10", label: "১০" },
+  { value: "12", label: "১২" }
+];
+
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
   return <button type={type} disabled={disabled} onClick={onClick} style={{
     border: tone === "light" ? `1px solid ${C.border}` : 0,
@@ -1081,7 +1116,21 @@ function ListingPage({ kind, user }) {
                 <MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}
               </p>
 
+              {x.vehicle_type && <p>গাড়ির ধরন: {x.vehicle_type}</p>}
+
+              {(x.morning_duty_time || x.night_duty_time) && (
+                <p>
+                  ডিউটি: {x.morning_duty_time ? `সকাল - ${x.morning_duty_time}` : ""}
+                  {x.morning_duty_time && x.night_duty_time ? " · " : ""}
+                  {x.night_duty_time ? `রাত - ${x.night_duty_time}` : ""}
+                </p>
+              )}
+
+              {x.meal_option && <p>খাবার: {x.meal_option}</p>}
+
               {x.destination && <p>গন্তব্য: {x.destination}</p>}
+
+              {x.duration_hours && <p>ঘণ্টা: {x.duration_hours}</p>}
 
               <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
 
@@ -1200,7 +1249,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       phone: fallbackProfile?.phone || ddRow?.phone || fallbackForm?.phone || prev.phone || user.user_metadata?.phone || "",
       age: ddRow?.age ?? fallbackForm?.age ?? prev.age ?? "",
       experience_years: ddRow?.experience_years ?? fallbackForm?.experience_years ?? prev.experience_years ?? "",
-      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address || "",
+      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address ?? "",
       work_status: ddRow?.work_status ?? fallbackForm?.work_status ?? prev.work_status ?? "কাজ খুঁজছি",
       license_number: ddRow?.license_number ?? fallbackForm?.license_number ?? prev.license_number ?? "",
       license_type: ddRow?.license_type ?? fallbackForm?.license_type ?? prev.license_type ?? "হালকা (Light)",
@@ -2010,15 +2059,31 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const [privateInfo, setPrivateInfo] = useState({});
 
   const [job, setJob] = useState({
-    title: "", vehicle_type: "প্রাইভেট কার", location: "", salary: "", description: ""
+    title: "ড্রাইভার",
+    vehicle_type: "কার",
+    location: "",
+    salary: "",
+    morning_duty_time: "",
+    night_duty_time: "",
+    meal_option: "দুপুর লান্স",
+    description: ""
   });
+
   const [duty, setDuty] = useState({
-    vehicle_type: "প্রাইভেট কার", location: "", start_location: "",
-    destination: "", duty_date: "", start_time: "", end_time: "",
-    duration_hours: "", pay: "", details: ""
+    vehicle_type: "কার",
+    location: "",
+    start_location: "",
+    destination: "চট্টগ্রাম সিটি",
+    duty_date: "",
+    start_time: "",
+    end_time: "",
+    duration_hours: "",
+    pay: "",
+    details: ""
   });
+
   const [offer, setOffer] = useState({
-    driver_id: "", title: "", vehicle_type: "প্রাইভেট কার",
+    driver_id: "", title: "", vehicle_type: "কার",
     work_type: "daily", location: "", proposed_pay: "", details: "", start_at: ""
   });
 
@@ -2027,7 +2092,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     phone: "",
     address: ""
   });
-  const [ownerPhotoFile, setOwnerPhotoFile] = useState(null);
   const [savingOwnerProfile, setSavingOwnerProfile] = useState(false);
   const [ownerPhotoUploading, setOwnerPhotoUploading] = useState(false);
   const ownerPhotoInputRef = useRef(null);
@@ -2131,22 +2195,16 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     setMsg("");
     setMsgErr(false);
     try {
-      let photoPath = profile?.photo_path || null;
-      if (ownerPhotoFile) {
-        photoPath = await uploadFile("driver-photos", user.id, ownerPhotoFile, "owner-profile");
-      }
-
       const { error } = await supabase.from("profiles").upsert({
         id: user.id,
         role: "owner",
         full_name: ownerForm.full_name,
         phone: ownerForm.phone,
         address: ownerForm.address,
-        photo_path: photoPath
+        photo_path: profile?.photo_path || null
       }, { onConflict: "id" });
       if (error) throw error;
 
-      setOwnerPhotoFile(null);
       setMsg("প্রোফাইল সফলভাবে সংরক্ষণ হয়েছে।");
       setMsgErr(false);
       await refresh();
@@ -2236,11 +2294,25 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     const table = type === "jobs" ? "jobs" : "substitute_duties";
 
     const values = type === "jobs"
-      ? { ...job, owner_id: user.id, salary: job.salary ? Number(job.salary) : null, status: "open" }
+      ? {
+          title: job.title || "ড্রাইভার",
+          vehicle_type: job.vehicle_type || "কার",
+          location: job.location,
+          salary: job.salary ? Number(job.salary) : null,
+          morning_duty_time: job.morning_duty_time ? job.morning_duty_time.trim() : null,
+          night_duty_time: job.night_duty_time ? job.night_duty_time.trim() : null,
+          meal_option: job.meal_option || "দুপুর লান্স",
+          description: job.description || null,
+          owner_id: user.id,
+          status: "open"
+        }
       : {
-          ...duty, owner_id: user.id,
+          ...duty,
+          vehicle_type: duty.vehicle_type || "কার",
+          destination: duty.destination || "চট্টগ্রাম সিটি",
+          owner_id: user.id,
           pay: duty.pay ? Number(duty.pay) : null,
-          duration_hours: duty.duration_hours ? Number(duty.duration_hours) : null,
+          duration_hours: duty.duration_hours !== "" && duty.duration_hours !== null ? Number(duty.duration_hours) : null,
           status: "open"
         };
 
@@ -2255,11 +2327,27 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
       setMsg("পোস্ট সংরক্ষণ হয়েছে।");
       setMsgErr(false);
       setEditing(null);
-      setJob({ title: "", vehicle_type: "প্রাইভেট কার", location: "", salary: "", description: "" });
+      setJob({
+        title: "ড্রাইভার",
+        vehicle_type: "কার",
+        location: "",
+        salary: "",
+        morning_duty_time: "",
+        night_duty_time: "",
+        meal_option: "দুপুর লান্স",
+        description: ""
+      });
       setDuty({
-        vehicle_type: "প্রাইভেট কার", location: "", start_location: "",
-        destination: "", duty_date: "", start_time: "", end_time: "",
-        duration_hours: "", pay: "", details: ""
+        vehicle_type: "কার",
+        location: "",
+        start_location: "",
+        destination: "চট্টগ্রাম সিটি",
+        duty_date: "",
+        start_time: "",
+        end_time: "",
+        duration_hours: "",
+        pay: "",
+        details: ""
       });
       load();
     }
@@ -2288,7 +2376,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     setMsgErr(!!error);
     if (!error) {
       setOffer({
-        driver_id: "", title: "", vehicle_type: "প্রাইভেট কার",
+        driver_id: "", title: "", vehicle_type: "কার",
         work_type: "daily", location: "", proposed_pay: "", details: "", start_at: ""
       });
       load();
@@ -2334,8 +2422,31 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const startEdit = (type, item) => {
     setSection("dashboard");
     setEditing({ type, id: item.id });
-    if (type === "jobs") setJob({ ...job, ...item });
-    else setDuty({ ...duty, ...item });
+    if (type === "jobs") {
+      setJob({
+        title: item.title || "ড্রাইভার",
+        vehicle_type: item.vehicle_type || "কার",
+        location: item.location || "",
+        salary: item.salary ?? "",
+        morning_duty_time: item.morning_duty_time || "",
+        night_duty_time: item.night_duty_time || "",
+        meal_option: item.meal_option || "দুপুর লান্স",
+        description: item.description || ""
+      });
+    } else {
+      setDuty({
+        vehicle_type: item.vehicle_type || "কার",
+        location: item.location || "",
+        start_location: item.start_location || "",
+        destination: item.destination || "চট্টগ্রাম সিটি",
+        duty_date: item.duty_date || "",
+        start_time: item.start_time || "",
+        end_time: item.end_time || "",
+        duration_hours: item.duration_hours !== null && item.duration_hours !== undefined ? String(item.duration_hours) : "",
+        pay: item.pay ?? "",
+        details: item.details || ""
+      });
+    }
     setTab(type);
   };
 
@@ -2347,6 +2458,17 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     ["applications", "ড্রাইভারের আবেদন"],
     ["offers", "ড্রাইভারকে পাঠানো আবেদন"]
   ];
+
+  const inlineTimeInputStyle = {
+    padding: "9px 10px",
+    border: `1px solid ${C.border}`,
+    borderRadius: 8,
+    font: "inherit",
+    minWidth: 110,
+    flex: "1 1 120px",
+    boxSizing: "border-box",
+    background: "#fff"
+  };
 
   return <div>
     <Notice text={msg} error={msgErr} />
@@ -2385,7 +2507,19 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         {tab === "posts" && <Panel title="আমার পোস্ট">
           <h3>স্থায়ী চাকরি</h3>
           {jobs.length ? jobs.map(x => <div key={x.id} style={listRow}>
-            <div><b>{x.title}</b><p>{x.location} · {money(x.salary)}</p></div>
+            <div>
+              <b>{x.title}</b>
+              <p>{x.vehicle_type ? `${x.vehicle_type} · ` : ""}{x.location} · {money(x.salary)}</p>
+              {(x.morning_duty_time || x.night_duty_time || x.meal_option) && (
+                <small style={{ color: C.muted }}>
+                  {x.morning_duty_time ? `সকাল - ${x.morning_duty_time}` : ""}
+                  {x.morning_duty_time && x.night_duty_time ? " | " : ""}
+                  {x.night_duty_time ? `রাত - ${x.night_duty_time}` : ""}
+                  {(x.morning_duty_time || x.night_duty_time) && x.meal_option ? " | " : ""}
+                  {x.meal_option ? `খাবার: ${x.meal_option}` : ""}
+                </small>
+              )}
+            </div>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               <Btn tone="light" onClick={() => startEdit("jobs", x)}>Edit</Btn>
               <Btn tone="red" onClick={() => deletePost("jobs", x.id)}><Trash2 size={15} /> Delete</Btn>
@@ -2394,7 +2528,16 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
 
           <h3>বদলি ডিউটি</h3>
           {duties.length ? duties.map(x => <div key={x.id} style={listRow}>
-            <div><b>{x.vehicle_type}</b><p>{x.location} · {x.duty_date} · {money(x.pay)}</p></div>
+            <div>
+              <b>{x.vehicle_type}</b>
+              <p>
+                {x.location}
+                {x.destination ? ` · গন্তব্য: ${x.destination}` : ""}
+                {x.duration_hours ? ` · ${x.duration_hours} ঘণ্টা` : ""}
+                {x.duty_date ? ` · ${x.duty_date}` : ""}
+                {` · ${money(x.pay)}`}
+              </p>
+            </div>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               <Btn tone="light" onClick={() => startEdit("substitute_duties", x)}>Edit</Btn>
               <Btn tone="red" onClick={() => deletePost("substitute_duties", x.id)}><Trash2 size={15} /> Delete</Btn>
@@ -2404,11 +2547,84 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
 
         {tab === "jobs" && <Panel title={editing?.type === "jobs" ? "চাকরির পোস্ট সম্পাদনা" : "স্থায়ী চাকরি পোস্ট"}>
           <form onSubmit={e => savePost("jobs", e)} style={formGrid}>
-            <Field label="পদের নাম" value={job.title} onChange={e => setJob({ ...job, title: e.target.value })} required />
-            <Field label="গাড়ির ধরন" value={job.vehicle_type} onChange={e => setJob({ ...job, vehicle_type: e.target.value })} />
-            <Field label="কর্মস্থল" value={job.location} onChange={e => setJob({ ...job, location: e.target.value })} required />
-            <Field label="মাসিক বেতন" type="number" value={job.salary || ""} onChange={e => setJob({ ...job, salary: e.target.value })} />
-            <Field label="বিস্তারিত" as="textarea" value={job.description || ""} onChange={e => setJob({ ...job, description: e.target.value })} />
+            <SelectField
+              label="পদের নাম"
+              value={job.title}
+              onChange={e => setJob({ ...job, title: e.target.value })}
+              options={JOB_POSITION_OPTIONS}
+            />
+
+            <SelectField
+              label="গাড়ির ধরন"
+              value={job.vehicle_type}
+              onChange={e => setJob({ ...job, vehicle_type: e.target.value })}
+              options={VEHICLE_TYPE_OPTIONS}
+            />
+
+            <Field
+              label="কর্মস্থল"
+              value={job.location}
+              onChange={e => setJob({ ...job, location: e.target.value })}
+              required
+            />
+
+            <Field
+              label="মাসিক বেতন"
+              type="number"
+              value={job.salary || ""}
+              onChange={e => setJob({ ...job, salary: e.target.value })}
+            />
+
+            <div style={{ gridColumn: "1/-1", display: "grid", gap: 6 }}>
+              <span style={{ fontSize: 14, fontWeight: 600, color: C.navy }}>ডিউটি</span>
+              <div style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 24,
+                flexWrap: "wrap",
+                padding: "10px 12px",
+                border: `1px solid ${C.border}`,
+                borderRadius: 9,
+                background: "#fff"
+              }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: C.navy, flex: "1 1 220px" }}>
+                  <span>সকাল -</span>
+                  <input
+                    type="text"
+                    value={job.morning_duty_time || ""}
+                    onChange={e => setJob({ ...job, morning_duty_time: e.target.value })}
+                    placeholder="যেমন: ৮:০০ AM - ১:০০ PM"
+                    style={inlineTimeInputStyle}
+                  />
+                </label>
+
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: C.navy, flex: "1 1 220px" }}>
+                  <span>রাত -</span>
+                  <input
+                    type="text"
+                    value={job.night_duty_time || ""}
+                    onChange={e => setJob({ ...job, night_duty_time: e.target.value })}
+                    placeholder="যেমন: ৮:০০ PM - ১১:০০ PM"
+                    style={inlineTimeInputStyle}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <SelectField
+              label="খাবার"
+              value={job.meal_option || "দুপুর লান্স"}
+              onChange={e => setJob({ ...job, meal_option: e.target.value })}
+              options={MEAL_OPTIONS}
+            />
+
+            <Field
+              label="বিস্তারিত"
+              as="textarea"
+              value={job.description || ""}
+              onChange={e => setJob({ ...job, description: e.target.value })}
+            />
+
             <div style={{ gridColumn: "1/-1", display: "flex", gap: 8, flexWrap: "wrap" }}>
               <Btn type="submit">{editing?.type === "jobs" ? "পরিবর্তন সংরক্ষণ" : "চাকরি পোস্ট করুন"}</Btn>
               {editing && <Btn tone="light" onClick={() => setEditing(null)}>বাতিল</Btn>}
@@ -2418,16 +2634,75 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
 
         {tab === "substitute_duties" && <Panel title={editing?.type === "substitute_duties" ? "ডিউটি পোস্ট সম্পাদনা" : "বদলি ডিউটি পোস্ট"}>
           <form onSubmit={e => savePost("substitute_duties", e)} style={formGrid}>
-            <Field label="গাড়ির ধরন" value={duty.vehicle_type} onChange={e => setDuty({ ...duty, vehicle_type: e.target.value })} />
-            <Field label="এলাকা" value={duty.location} onChange={e => setDuty({ ...duty, location: e.target.value })} required />
-            <Field label="শুরুর স্থান" value={duty.start_location || ""} onChange={e => setDuty({ ...duty, start_location: e.target.value })} />
-            <Field label="গন্তব্য" value={duty.destination || ""} onChange={e => setDuty({ ...duty, destination: e.target.value })} />
-            <Field label="ডিউটির তারিখ" type="date" value={duty.duty_date || ""} onChange={e => setDuty({ ...duty, duty_date: e.target.value })} />
-            <Field label="শুরু" type="time" value={duty.start_time || ""} onChange={e => setDuty({ ...duty, start_time: e.target.value })} />
-            <Field label="শেষ" type="time" value={duty.end_time || ""} onChange={e => setDuty({ ...duty, end_time: e.target.value })} />
-            <Field label="ঘণ্টা" type="number" value={duty.duration_hours || ""} onChange={e => setDuty({ ...duty, duration_hours: e.target.value })} />
-            <Field label="মোট পারিশ্রমিক" type="number" value={duty.pay || ""} onChange={e => setDuty({ ...duty, pay: e.target.value })} />
-            <Field label="বিস্তারিত" as="textarea" value={duty.details || ""} onChange={e => setDuty({ ...duty, details: e.target.value })} />
+            <SelectField
+              label="গাড়ির ধরন"
+              value={duty.vehicle_type}
+              onChange={e => setDuty({ ...duty, vehicle_type: e.target.value })}
+              options={VEHICLE_TYPE_OPTIONS}
+            />
+
+            <Field
+              label="এলাকা"
+              value={duty.location}
+              onChange={e => setDuty({ ...duty, location: e.target.value })}
+              required
+            />
+
+            <Field
+              label="শুরুর স্থান"
+              value={duty.start_location || ""}
+              onChange={e => setDuty({ ...duty, start_location: e.target.value })}
+            />
+
+            <SelectField
+              label="গন্তব্য"
+              value={duty.destination || "চট্টগ্রাম সিটি"}
+              onChange={e => setDuty({ ...duty, destination: e.target.value })}
+              options={DESTINATION_OPTIONS}
+            />
+
+            <Field
+              label="ডিউটির তারিখ"
+              type="date"
+              value={duty.duty_date || ""}
+              onChange={e => setDuty({ ...duty, duty_date: e.target.value })}
+            />
+
+            <Field
+              label="শুরু"
+              type="time"
+              value={duty.start_time || ""}
+              onChange={e => setDuty({ ...duty, start_time: e.target.value })}
+            />
+
+            <Field
+              label="শেষ"
+              type="time"
+              value={duty.end_time || ""}
+              onChange={e => setDuty({ ...duty, end_time: e.target.value })}
+            />
+
+            <SelectField
+              label="ঘণ্টা"
+              value={duty.duration_hours !== null && duty.duration_hours !== undefined ? String(duty.duration_hours) : ""}
+              onChange={e => setDuty({ ...duty, duration_hours: e.target.value })}
+              options={DUTY_HOUR_OPTIONS}
+            />
+
+            <Field
+              label="মোট পারিশ্রমিক"
+              type="number"
+              value={duty.pay || ""}
+              onChange={e => setDuty({ ...duty, pay: e.target.value })}
+            />
+
+            <Field
+              label="বিস্তারিত"
+              as="textarea"
+              value={duty.details || ""}
+              onChange={e => setDuty({ ...duty, details: e.target.value })}
+            />
+
             <div style={{ gridColumn: "1/-1", display: "flex", gap: 8, flexWrap: "wrap" }}>
               <Btn type="submit">{editing?.type === "substitute_duties" ? "পরিবর্তন সংরক্ষণ" : "ডিউটি পোস্ট করুন"}</Btn>
               {editing && <Btn tone="light" onClick={() => setEditing(null)}>বাতিল</Btn>}
@@ -2444,7 +2719,12 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
                 ...drivers.map(d => ({ value: d.driver_id, label: d.full_name || d.driver_id }))
               ]} />
             <Field label="কাজের শিরোনাম" value={offer.title} onChange={e => setOffer({ ...offer, title: e.target.value })} required />
-            <Field label="গাড়ির ধরন" value={offer.vehicle_type} onChange={e => setOffer({ ...offer, vehicle_type: e.target.value })} />
+            <SelectField
+              label="গাড়ির ধরন"
+              value={offer.vehicle_type}
+              onChange={e => setOffer({ ...offer, vehicle_type: e.target.value })}
+              options={VEHICLE_TYPE_OPTIONS}
+            />
             <SelectField label="কাজের ধরন" value={offer.work_type}
               onChange={e => setOffer({ ...offer, work_type: e.target.value })}
               options={[
@@ -2557,17 +2837,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
                 value={ownerForm.address}
                 onChange={e => setOwnerForm(f => ({ ...f, address: e.target.value }))}
               />
-            </div>
-
-            <div style={{ marginTop: 16 }}>
-              <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: C.navy, maxWidth: 320 }}>
-                নতুন প্রোফাইল ছবি
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={e => setOwnerPhotoFile(e.target.files?.[0] || null)}
-                />
-              </label>
             </div>
 
             <div style={{ marginTop: 18 }}>

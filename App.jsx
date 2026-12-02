@@ -36,7 +36,7 @@ const VEHICLE_TYPE_OPTIONS = [
 const MEAL_OPTIONS = [
   { value: "দুপুর লাঞ্চ", label: "দুপুর লাঞ্চ" },
   { value: "রাতে ডিনার", label: "রাতে ডিনার" },
-  { value: "দুপুর/রাত", label: "দুপুর/রাত" },
+  { value: "দুপুর+রাত", label: "দুপুর+রাত" },
   { value: "শুধু নাস্তা", label: "শুধু নাস্তা" },
   { value: "কিছুই নাই", label: "কিছুই নাই" }
 ];
@@ -117,6 +117,67 @@ function Notice({ text, error }) {
     background: error ? "#fff0ef" : C.pale,
     color: error ? C.red : C.navy
   }}>{text}</div>;
+}
+
+function DetailsModal({ title, onClose, children }) {
+  if (!children) return null;
+  return <div style={{
+    position: "fixed", inset: 0, background: "#061d3880",
+    zIndex: 50, display: "grid", placeItems: "center", padding: 16
+  }}>
+    <div style={{
+      background: "#fff", border: `1px solid ${C.border}`, borderRadius: 15,
+      padding: 20, width: "min(100%, 520px)", maxHeight: "85vh", overflowY: "auto",
+      boxShadow: "0 12px 30px #061d3835"
+    }}>
+      <div style={{
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+        gap: 10, marginBottom: 14, borderBottom: `1px solid ${C.border}`, paddingBottom: 10
+      }}>
+        <h3 style={{ margin: 0, color: C.navy, fontSize: 18 }}>{title}</h3>
+        <Btn tone="light" onClick={onClose} style={{ padding: "6px 12px", fontSize: 13 }}>বন্ধ করুন</Btn>
+      </div>
+      <div style={{ display: "grid", gap: 8, color: C.navy, fontSize: 14, lineHeight: 1.6 }}>
+        {children}
+      </div>
+    </div>
+  </div>;
+}
+
+function PostDetailsBody({ item, kind }) {
+  if (!item) return null;
+  const isJob = kind === "jobs";
+  return <>
+    <p style={{ margin: 0 }}><b>ধরন:</b> {isJob ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</p>
+    {item.title && <p style={{ margin: 0 }}><b>পদের নাম:</b> {item.title}</p>}
+    {item.vehicle_type && <p style={{ margin: 0 }}><b>গাড়ির ধরন:</b> {item.vehicle_type}</p>}
+    <p style={{ margin: 0 }}><b>এলাকা / কর্মস্থল:</b> {item.location || item.start_location || "ঠিকানা উল্লেখ নেই"}</p>
+    {item.start_location && <p style={{ margin: 0 }}><b>শুরুর স্থান:</b> {item.start_location}</p>}
+    {item.destination && <p style={{ margin: 0 }}><b>গন্তব্য:</b> {item.destination}</p>}
+    {(item.morning_duty_time || item.night_duty_time) && (
+      <p style={{ margin: 0 }}>
+        <b>ডিউটি:</b>{" "}
+        {item.morning_duty_time ? `সকাল - ${item.morning_duty_time}` : ""}
+        {item.morning_duty_time && item.night_duty_time ? " | " : ""}
+        {item.night_duty_time ? `রাত - ${item.night_duty_time}` : ""}
+      </p>
+    )}
+    {item.meal_option && <p style={{ margin: 0 }}><b>খাবার:</b> {item.meal_option}</p>}
+    {item.duty_date && <p style={{ margin: 0 }}><b>ডিউটির তারিখ:</b> {item.duty_date}</p>}
+    {(item.start_time || item.end_time) && (
+      <p style={{ margin: 0 }}>
+        <b>সময়:</b> {item.start_time || ""} {item.start_time && item.end_time ? "-" : ""} {item.end_time || ""}
+      </p>
+    )}
+    {item.duration_hours && <p style={{ margin: 0 }}><b>ঘণ্টা:</b> {item.duration_hours} ঘণ্টা</p>}
+    <p style={{ margin: 0 }}><b>{isJob ? "মাসিক বেতন" : "পারিশ্রমিক"}:</b> {money(item.salary ?? item.pay)}</p>
+    {(item.description || item.details) && (
+      <div style={{ background: C.bg, padding: 10, borderRadius: 9, marginTop: 4 }}>
+        <b>বিস্তারিত বিবরণ:</b>
+        <p style={{ margin: "4px 0 0" }}>{item.description || item.details}</p>
+      </div>
+    )}
+  </>;
 }
 
 function money(v) {
@@ -507,7 +568,7 @@ function Footer() {
         <div style={{ fontSize: 20, fontWeight: 900 }}>© Chattogram Driver Bazar BD · চট্টগ্রাম জেলা</div>
         <div style={{ fontSize: 17, marginTop: 8 }}>বিশ্বস্ত সংযোগ, নিরাপদ ভবিষ্যৎ</div>
       </div>
-      <div style={{ fontSize: 45 }}>🚗</div>
+      <div style={{ fontSize: 45 }}>🌉</div>
     </div>
   </footer>;
 }
@@ -1034,6 +1095,7 @@ function ListingPage({ kind, user }) {
   const [busy, setBusy] = useState(true);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
+  const [selectedPost, setSelectedPost] = useState(null);
 
   const table = kind === "jobs" ? "jobs" : "substitute_duties";
   const listingType = kind === "jobs" ? "job" : "substitute_duty";
@@ -1116,37 +1178,31 @@ function ListingPage({ kind, user }) {
                 <MapPin size={15} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}
               </p>
 
-              {x.vehicle_type && <p>গাড়ির ধরন: {x.vehicle_type}</p>}
-
-              {(x.morning_duty_time || x.night_duty_time) && (
-                <p>
-                  ডিউটি: {x.morning_duty_time ? `সকাল - ${x.morning_duty_time}` : ""}
-                  {x.morning_duty_time && x.night_duty_time ? " · " : ""}
-                  {x.night_duty_time ? `রাত - ${x.night_duty_time}` : ""}
-                </p>
-              )}
-
-              {x.meal_option && <p>খাবার: {x.meal_option}</p>}
-
               {x.destination && <p>গন্তব্য: {x.destination}</p>}
-
-              {x.duration_hours && <p>ঘণ্টা: {x.duration_hours}</p>}
-
-              <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
 
               {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
 
-              {(x.description || x.details) && (
-                <p>{x.description || x.details}</p>
-              )}
+              <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
 
-              <Btn onClick={() => apply(x)} disabled={!user}>
-                আবেদন করুন
-              </Btn>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                <Btn onClick={() => apply(x)} disabled={!user}>
+                  আবেদন করুন
+                </Btn>
+                <Btn tone="light" onClick={() => setSelectedPost(x)}>
+                  বিস্তারিত
+                </Btn>
+              </div>
             </article>
           ))}
         </div>
       }
+
+      <DetailsModal
+        title={selectedPost ? (selectedPost.title || `${selectedPost.vehicle_type || "গাড়ি"} ডিউটি`) : "বিস্তারিত"}
+        onClose={() => setSelectedPost(null)}
+      >
+        {selectedPost && <PostDetailsBody item={selectedPost} kind={kind} />}
+      </DetailsModal>
     </div>
   );
 }
@@ -1191,6 +1247,8 @@ function DriverDashboard({ user, profile, refresh, section }) {
   const [detailsData, setDetailsData] = useState(null);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
+  const [selectedPostModal, setSelectedPostModal] = useState(null);
+  const [ownerContacts, setOwnerContacts] = useState({});
 
   const [profileForm, setProfileForm] = useState({
     full_name: "",
@@ -1296,17 +1354,37 @@ function DriverDashboard({ user, profile, refresh, section }) {
       const jobMap = new Map(jobList.map(x => [x.id, x]));
       const dutyMap = new Map(dutyList.map(x => [x.id, x]));
 
-      const validApps = (a.data || []).filter(item => {
-        if (item.listing_type === "job") return jobMap.has(item.listing_id);
-        if (item.listing_type === "substitute_duty") return dutyMap.has(item.listing_id);
-        return true;
-      }).map(item => ({
+      const appList = a.data || [];
+      const validApps = appList.map(item => ({
         ...item,
         postInfo: item.listing_type === "job" ? jobMap.get(item.listing_id) : dutyMap.get(item.listing_id)
       }));
 
       setApps(validApps);
       setNotices(n.data || []);
+
+      const acceptedApps = appList.filter(item => item.status === "accepted");
+      if (acceptedApps.length) {
+        const contactEntries = await Promise.all(
+          acceptedApps.map(async item => {
+            const { data: cData, error: cErr } = await supabase.rpc("get_accepted_owner_contact", {
+              p_listing_type: item.listing_type,
+              p_listing_id: item.listing_id
+            });
+            if (!cErr && cData?.[0]) {
+              return [item.id, cData[0]];
+            }
+            return null;
+          })
+        );
+        const nextContacts = {};
+        for (const entry of contactEntries) {
+          if (entry) nextContacts[entry[0]] = entry[1];
+        }
+        setOwnerContacts(nextContacts);
+      } else {
+        setOwnerContacts({});
+      }
     } catch (err) {
       setMsg(err.message || "তথ্য লোড করা যায়নি।");
       setMsgErr(true);
@@ -1672,8 +1750,10 @@ function DriverDashboard({ user, profile, refresh, section }) {
                     <h3>{x.title || `${x.vehicle_type || "গাড়ি"} চাকরি`}</h3>
                     <p><MapPin size={14} /> {x.location || "ঠিকানা উল্লেখ নেই"}</p>
                     <p>বেতন: <b>{money(x.salary)}</b></p>
-                    {x.description && <p>{x.description}</p>}
-                    <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                      <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
+                      <Btn tone="light" onClick={() => setSelectedPostModal({ item: x, kind: "jobs" })}>বিস্তারিত</Btn>
+                    </div>
                   </article>
                 ))}
               </div>
@@ -1692,8 +1772,10 @@ function DriverDashboard({ user, profile, refresh, section }) {
                     {x.destination && <p>গন্তব্য: {x.destination}</p>}
                     {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
                     <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
-                    {x.details && <p>{x.details}</p>}
-                    <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                      <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
+                      <Btn tone="light" onClick={() => setSelectedPostModal({ item: x, kind: "duties" })}>বিস্তারিত</Btn>
+                    </div>
                   </article>
                 ))}
               </div>
@@ -1703,20 +1785,30 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
         {subView === "apps" && (
           <Panel title="আমার আবেদন" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
-            {apps.length ? apps.map(a => <div key={a.id} style={listRow}>
-              <div>
-                <b>
-                  {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
-                  {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
-                </b>
-                <p>অবস্থা: {a.status}</p>
-                {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
-              </div>
-              <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-                {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
-                <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
-              </div>
-            </div>) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
+            {apps.length ? apps.map(a => {
+              const ownerContact = a.status === "accepted" ? ownerContacts[a.id] : null;
+              return <div key={a.id} style={listRow}>
+                <div>
+                  <b>
+                    {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
+                    {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
+                  </b>
+                  <p>অবস্থা: {a.status}</p>
+                  {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
+                  {a.status === "accepted" && ownerContact && (
+                    <div style={{ background: C.pale, padding: 10, borderRadius: 9, marginTop: 8 }}>
+                      <p style={{ margin: "0 0 4px" }}><b>মালিকের নাম:</b> {ownerContact.full_name || "নেই"}</p>
+                      <p style={{ margin: "0 0 4px" }}><b>ঠিকানা:</b> {ownerContact.address || "নেই"}</p>
+                      <p style={{ margin: 0 }}><b>মোবাইল নম্বর:</b> {ownerContact.phone || "নেই"}</p>
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                  {a.status === "pending" && <Btn tone="red" onClick={() => cancelApp(a.id)}>আবেদন বাতিল</Btn>}
+                  <Btn tone="light" onClick={() => deleteApp(a.id)}><Trash2 size={14} /> মুছুন</Btn>
+                </div>
+              </div>;
+            }) : "এখনো কোনো সক্রিয় আবেদন নেই।"}
           </Panel>
         )}
 
@@ -2041,6 +2133,13 @@ function DriverDashboard({ user, profile, refresh, section }) {
         </Panel>
       </>
     )}
+
+    <DetailsModal
+      title={selectedPostModal?.item ? (selectedPostModal.item.title || `${selectedPostModal.item.vehicle_type || "গাড়ি"} ডিউটি`) : "বিস্তারিত"}
+      onClose={() => setSelectedPostModal(null)}
+    >
+      {selectedPostModal && <PostDetailsBody item={selectedPostModal.item} kind={selectedPostModal.kind} />}
+    </DetailsModal>
   </div>;
 }
 
@@ -2057,6 +2156,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const [tab, setTab] = useState("drivers");
   const [editing, setEditing] = useState(null);
   const [privateInfo, setPrivateInfo] = useState({});
+  const [selectedApplicantDetails, setSelectedApplicantDetails] = useState(null);
 
   const [job, setJob] = useState({
     title: "ড্রাইভার",
@@ -2065,7 +2165,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     salary: "",
     morning_duty_time: "",
     night_duty_time: "",
-    meal_option: "দুপুর লান্স",
+    meal_option: "দুপুর লাঞ্চ",
     description: ""
   });
 
@@ -2301,7 +2401,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
           salary: job.salary ? Number(job.salary) : null,
           morning_duty_time: job.morning_duty_time ? job.morning_duty_time.trim() : null,
           night_duty_time: job.night_duty_time ? job.night_duty_time.trim() : null,
-          meal_option: job.meal_option || "দুপুর লান্স",
+          meal_option: job.meal_option || "দুপুর লাঞ্চ",
           description: job.description || null,
           owner_id: user.id,
           status: "open"
@@ -2334,7 +2434,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         salary: "",
         morning_duty_time: "",
         night_duty_time: "",
-        meal_option: "দুপুর লান্স",
+        meal_option: "দুপুর লাঞ্চ",
         description: ""
       });
       setDuty({
@@ -2417,6 +2517,21 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     setPrivateInfo(p => ({ ...p, [driverId]: { ...info, ...files } }));
   };
 
+  const openApplicantDetailsModal = app => {
+    const pub = driverById(app.driver_id);
+    const priv = privateInfo[app.driver_id] || null;
+    const postObj = app.listing_type === "job"
+      ? jobs.find(j => j.id === app.listing_id)
+      : duties.find(d => d.id === app.listing_id);
+
+    setSelectedApplicantDetails({
+      app,
+      pub,
+      priv,
+      postObj
+    });
+  };
+
   const driverById = id => drivers.find(d => d.driver_id === id);
 
   const startEdit = (type, item) => {
@@ -2430,7 +2545,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         salary: item.salary ?? "",
         morning_duty_time: item.morning_duty_time || "",
         night_duty_time: item.night_duty_time || "",
-        meal_option: item.meal_option || "দুপুর লান্স",
+        meal_option: item.meal_option || "দুপুর লাঞ্চ",
         description: item.description || ""
       });
     } else {
@@ -2613,7 +2728,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
 
             <SelectField
               label="খাবার"
-              value={job.meal_option || "দুপুর লান্স"}
+              value={job.meal_option || "দুপুর লাঞ্চ"}
               onChange={e => setJob({ ...job, meal_option: e.target.value })}
               options={MEAL_OPTIONS}
             />
@@ -2758,10 +2873,13 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
                   {privateInfo[a.driver_id] && <PrivateInfo info={privateInfo[a.driver_id]} />}
                 </>}
               </div>
-              {a.status === "pending" && <div style={{ display: "flex", gap: 7 }}>
-                <Btn onClick={() => setAppStatus(a.id, "accepted")}>গ্রহণ</Btn>
-                <Btn tone="red" onClick={() => setAppStatus(a.id, "rejected")}>প্রত্যাখ্যান</Btn>
-              </div>}
+              <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+                <Btn tone="light" onClick={() => openApplicantDetailsModal(a)}>বিস্তারিত</Btn>
+                {a.status === "pending" && <>
+                  <Btn onClick={() => setAppStatus(a.id, "accepted")}>গ্রহণ</Btn>
+                  <Btn tone="red" onClick={() => setAppStatus(a.id, "rejected")}>প্রত্যাখ্যান</Btn>
+                </>}
+              </div>
             </div>;
           }) : "এখনো কোনো আবেদন আসেনি।"}
         </Panel>}
@@ -2926,6 +3044,36 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         </Panel>
       </>
     )}
+
+    <DetailsModal
+      title={selectedApplicantDetails?.pub?.full_name || "আবেদনকারী ড্রাইভারের বিস্তারিত"}
+      onClose={() => setSelectedApplicantDetails(null)}
+    >
+      {selectedApplicantDetails && <>
+        {selectedApplicantDetails.pub?.photo_path && (
+          <img
+            src={publicPhoto(selectedApplicantDetails.pub.photo_path)}
+            alt="ড্রাইভার"
+            style={{ width: 84, height: 84, objectFit: "cover", borderRadius: "50%" }}
+          />
+        )}
+        <p style={{ margin: 0 }}><b>নাম:</b> {selectedApplicantDetails.pub?.full_name || selectedApplicantDetails.priv?.full_name || "নেই"}</p>
+        <p style={{ margin: 0 }}><b>আবেদনের ধরন:</b> {selectedApplicantDetails.app.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</p>
+        <p style={{ margin: 0 }}><b>আবেদনের অবস্থা:</b> {selectedApplicantDetails.app.status}</p>
+        <p style={{ margin: 0 }}><b>অভিজ্ঞতা:</b> {selectedApplicantDetails.pub?.experience_years || 0} বছর</p>
+        <p style={{ margin: 0 }}><b>দক্ষতা:</b> {selectedApplicantDetails.pub?.skills || "নেই"}</p>
+        <p style={{ margin: 0 }}><b>ঠিকানা:</b> {selectedApplicantDetails.pub?.address || selectedApplicantDetails.priv?.address || "নেই"}</p>
+        {selectedApplicantDetails.app.message && (
+          <p style={{ margin: 0 }}><b>আবেদনের বার্তা:</b> {selectedApplicantDetails.app.message}</p>
+        )}
+        {selectedApplicantDetails.priv && <>
+          <p style={{ margin: 0 }}><b>মোবাইল নম্বর:</b> {selectedApplicantDetails.priv.phone || "নেই"}</p>
+          {selectedApplicantDetails.priv.license_number && (
+            <p style={{ margin: 0 }}><b>লাইসেন্স:</b> {selectedApplicantDetails.priv.license_number} ({selectedApplicantDetails.priv.license_type || ""})</p>
+          )}
+        </>}
+      </>}
+    </DetailsModal>
   </div>;
 }
 

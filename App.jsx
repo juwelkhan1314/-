@@ -3,7 +3,9 @@ import { Link, NavLink, Route, Routes, useNavigate } from "react-router-dom";
 import {
   Menu, BriefcaseBusiness, CarFront, Search, MapPin, Clock3,
   LogOut, Trash2, FileText,
-  Phone, CalendarClock, Camera, UserX
+  Phone, CalendarClock, Camera, UserX,
+  Home as HomeIcon, LayoutDashboard, User, Bell,
+  Globe, Moon, Sun, HelpCircle, Mail, MessageCircle, X
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
 
@@ -266,18 +268,204 @@ function parseMatchedOptions(val, allowedOptions) {
   return matched;
 }
 
+function SideDrawer({
+  open, onClose, user, role, signOut,
+  driverSection, setDriverSection,
+  ownerSection, setOwnerSection,
+  language, setLanguage,
+  darkMode, setDarkMode,
+  onOpenHelp
+}) {
+  const navigate = useNavigate();
+  if (!open) return null;
+
+  const currentRole = role || user?.user_metadata?.role || "driver";
+  const isOwner = !!user && currentRole === "owner";
+
+  const goSection = sec => {
+    if (!user) {
+      navigate("/login");
+      onClose();
+      return;
+    }
+    if (isOwner) {
+      setOwnerSection(sec);
+    } else {
+      setDriverSection(sec === "notifications" ? "dashboard" : sec);
+    }
+    navigate("/dashboard");
+    onClose();
+  };
+
+  const drawerBg = darkMode ? "#0A192F" : "#FFFFFF";
+  const drawerText = darkMode ? "#E6F1FF" : C.navy;
+  const subCardBg = darkMode ? "#112240" : "#F3F8FE";
+  const borderCol = darkMode ? "#233554" : C.border;
+
+  const menuItemBtn = {
+    display: "flex", alignItems: "center", gap: 10, width: "100%",
+    padding: "10px 12px", borderRadius: 10, border: `1px solid ${borderCol}`,
+    background: subCardBg, color: drawerText, fontWeight: 700, fontSize: 14,
+    cursor: "pointer", textAlign: "left", textDecoration: "none",
+    boxSizing: "border-box"
+  };
+
+  return <div style={{
+    position: "fixed", inset: 0, background: "#04112288",
+    zIndex: 100, display: "flex"
+  }} onClick={onClose}>
+    <aside
+      onClick={e => e.stopPropagation()}
+      style={{
+        width: "min(84vw, 320px)", height: "100%", background: drawerBg,
+        color: drawerText, padding: 16, overflowY: "auto",
+        display: "flex", flexDirection: "column", gap: 14,
+        boxShadow: "8px 0 28px #020c1b55", boxSizing: "border-box"
+      }}
+    >
+      <div style={{
+        display: "flex", justifyContent: "space-between", alignItems: "center",
+        borderBottom: `1px solid ${borderCol}`, paddingBottom: 10
+      }}>
+        <b style={{ fontSize: 17 }}>Chattogram Driver Bazar BD</b>
+        <button type="button" onClick={onClose} style={{
+          border: `1px solid ${borderCol}`, background: subCardBg,
+          color: drawerText, borderRadius: 8, padding: 6, cursor: "pointer",
+          display: "inline-flex", alignItems: "center"
+        }}><X size={18} /></button>
+      </div>
+
+      {/* ১. মূল নেভিগেশন */}
+      <div style={{ display: "grid", gap: 8 }}>
+        <Link to="/" onClick={onClose} style={menuItemBtn}>
+          <HomeIcon size={17} /> {language === "en" ? "Home" : "হোম"}
+        </Link>
+
+        <button type="button" onClick={() => goSection("dashboard")} style={menuItemBtn}>
+          <LayoutDashboard size={17} /> {language === "en" ? "Dashboard" : "ড্যাশবোর্ড"}
+        </button>
+
+        <button type="button" onClick={() => goSection("profile")} style={menuItemBtn}>
+          <User size={17} /> {language === "en" ? "My Profile" : "আমার প্রোফাইল"}
+        </button>
+
+        <button type="button" onClick={() => goSection("notifications")} style={menuItemBtn}>
+          <Bell size={17} /> {language === "en" ? "Notifications" : "নোটিফিকেশন"}
+        </button>
+      </div>
+
+      {/* ২. সেটিং অপশন (ভাষা ও মোড) */}
+      <div style={{
+        background: subCardBg, border: `1px solid ${borderCol}`,
+        borderRadius: 12, padding: 12, display: "grid", gap: 10
+      }}>
+        <div style={{ fontSize: 13, fontWeight: 800, opacity: 0.85 }}>
+          {language === "en" ? "Settings" : "সেটিং অপশন"}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
+            <Globe size={15} /> {language === "en" ? "Language" : "ভাষা"}
+          </span>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button type="button" onClick={() => setLanguage("bn")} style={{
+              padding: "5px 9px", borderRadius: 7, border: `1px solid ${borderCol}`,
+              background: language === "bn" ? C.navy2 : drawerBg,
+              color: language === "bn" ? "#fff" : drawerText,
+              fontWeight: 700, fontSize: 12, cursor: "pointer"
+            }}>বাংলা</button>
+            <button type="button" onClick={() => setLanguage("en")} style={{
+              padding: "5px 9px", borderRadius: 7, border: `1px solid ${borderCol}`,
+              background: language === "en" ? C.navy2 : drawerBg,
+              color: language === "en" ? "#fff" : drawerText,
+              fontWeight: 700, fontSize: 12, cursor: "pointer"
+            }}>ইংরেজি</button>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700 }}>
+            {darkMode ? <Moon size={15} /> : <Sun size={15} />}
+            {language === "en" ? "Theme" : "থিম মোড"}
+          </span>
+          <div style={{ display: "flex", gap: 6 }}>
+            <button type="button" onClick={() => setDarkMode(false)} style={{
+              padding: "5px 9px", borderRadius: 7, border: `1px solid ${borderCol}`,
+              background: !darkMode ? C.navy2 : drawerBg,
+              color: !darkMode ? "#fff" : drawerText,
+              fontWeight: 700, fontSize: 12, cursor: "pointer"
+            }}>লাইট মুড</button>
+            <button type="button" onClick={() => setDarkMode(true)} style={{
+              padding: "5px 9px", borderRadius: 7, border: `1px solid ${borderCol}`,
+              background: darkMode ? C.navy2 : drawerBg,
+              color: darkMode ? "#fff" : drawerText,
+              fontWeight: 700, fontSize: 12, cursor: "pointer"
+            }}>ডার্ক মুড</button>
+          </div>
+        </div>
+      </div>
+
+      {/* ৩. হেল্প, জিমেইল ও হোয়াটসঅ্যাপ */}
+      <div style={{
+        background: subCardBg, border: `1px solid ${borderCol}`,
+        borderRadius: 12, padding: 12, display: "grid", gap: 8
+      }}>
+        <button type="button" onClick={() => { onOpenHelp(); onClose(); }} style={{
+          ...menuItemBtn, background: drawerBg, padding: "8px 10px"
+        }}>
+          <HelpCircle size={16} /> {language === "en" ? "Help & About" : "হেল্প ও আমাদের সম্পর্কে"}
+        </button>
+
+        <a href="mailto:juwelkhan1314@gmail.com" style={{
+          ...menuItemBtn, background: drawerBg, padding: "8px 10px", fontSize: 12
+        }}>
+          <Mail size={16} /> juwelkhan1314@gmail.com
+        </a>
+
+        <a
+          href="https://wa.me/8801624865301"
+          target="_blank"
+          rel="noreferrer"
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+            padding: "10px 12px", borderRadius: 10, background: "#16A34A",
+            color: "#fff", fontWeight: 800, fontSize: 13, textDecoration: "none"
+          }}
+        >
+          <MessageCircle size={17} /> WhatsApp: 01624865301
+        </a>
+      </div>
+
+      {/* ৪. লগআউট */}
+      {user && (
+        <button type="button" onClick={() => { onClose(); signOut(); }} style={{
+          ...menuItemBtn, background: C.red, color: "#fff",
+          border: 0, justifyContent: "center", marginTop: "auto"
+        }}>
+          <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
+        </button>
+      )}
+    </aside>
+  </div>;
+}
+
 function Header({
   user, role, signOut,
   driverSection, setDriverSection,
-  ownerSection, setOwnerSection
+  ownerSection, setOwnerSection,
+  onOpenDrawer,
+  language, darkMode
 }) {
   const [open, setOpen] = useState(false);
   const currentRole = role || user?.user_metadata?.role || "driver";
   const isDriver = !!user && currentRole !== "owner";
   const isOwner = !!user && currentRole === "owner";
 
+  const headerBg = darkMode ? "#0B192C" : "#FFFFFF";
+  const headerText = darkMode ? "#E6F1FF" : C.navy;
+
   return <header style={{
-    background: "#fff", position: "relative", zIndex: 10,
+    background: headerBg, color: headerText, position: "relative", zIndex: 10,
     boxShadow: "0 2px 10px #082f5510"
   }}>
     <div style={{ background: "#07366B", color: "#fff", fontSize: 13 }}>
@@ -299,27 +487,44 @@ function Header({
       display: "flex", alignItems: "center", justifyContent: "space-between",
       gap: 15, flexWrap: "wrap"
     }}>
-      <Link to="/" style={{
-        display: "flex", alignItems: "center", gap: 12,
-        textDecoration: "none", color: "#07366B", minWidth: 245
-      }}>
-        <span style={{
-          width: 122, height: 72, display: "grid", placeItems: "center",
-          position: "relative", color: "#0755A0"
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <button
+          type="button"
+          onClick={onOpenDrawer}
+          aria-label="মেনু খুলুন"
+          style={{
+            border: `1px solid ${darkMode ? "#233554" : C.border}`,
+            background: darkMode ? "#112240" : "#EAF4FF",
+            color: darkMode ? "#E6F1FF" : "#07366B",
+            padding: 10, borderRadius: 9, cursor: "pointer",
+            display: "inline-flex", alignItems: "center", justifyContent: "center"
+          }}
+        >
+          <Menu size={20} />
+        </button>
+
+        <Link to="/" style={{
+          display: "flex", alignItems: "center", gap: 12,
+          textDecoration: "none", color: darkMode ? "#E6F1FF" : "#07366B", minWidth: 220
         }}>
-          <CarFront size={78} strokeWidth={1.8} />
-          <b style={{
-            position: "absolute", bottom: 0, fontSize: 12,
-            letterSpacing: 2, background: "#fff", padding: "0 5px"
-          }}>CDB</b>
-        </span>
-        <span style={{ fontSize: 22, fontWeight: 900, lineHeight: 1.08 }}>
-          Chattogram<br />Driver Bazar BD
-          <small style={{ display: "block", fontSize: 12, marginTop: 5 }}>
-            চালক ও গাড়ির মালিকের এক প্লাটফর্মে
-          </small>
-        </span>
-      </Link>
+          <span style={{
+            width: 96, height: 64, display: "grid", placeItems: "center",
+            position: "relative", color: "#0755A0"
+          }}>
+            <CarFront size={64} strokeWidth={1.8} />
+            <b style={{
+              position: "absolute", bottom: 0, fontSize: 11,
+              letterSpacing: 2, background: headerBg, padding: "0 5px"
+            }}>CDB</b>
+          </span>
+          <span style={{ fontSize: 20, fontWeight: 900, lineHeight: 1.08 }}>
+            Chattogram<br />Driver Bazar BD
+            <small style={{ display: "block", fontSize: 11, marginTop: 4 }}>
+              চালক ও গাড়ির মালিকের এক প্লাটফর্মে
+            </small>
+          </span>
+        </Link>
+      </div>
 
       <button onClick={() => setOpen(!open)} style={{
         display: "none", border: 0, background: "#EAF4FF",
@@ -333,43 +538,43 @@ function Header({
         }}>
           <NavLink to="/" onClick={() => setOpen(false)} style={({ isActive }) => ({
             ...navStyle({ isActive }), flexShrink: 0
-          })}>হোম</NavLink>
+          })}>{language === "en" ? "Home" : "হোম"}</NavLink>
 
           <Link
             to="/dashboard"
             onClick={() => { setDriverSection("dashboard"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: driverSection === "dashboard" ? "#fff" : C.navy,
+              color: driverSection === "dashboard" ? "#fff" : headerText,
               background: driverSection === "dashboard" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >ড্যাশবোর্ড</Link>
+          >{language === "en" ? "Dashboard" : "ড্যাশবোর্ড"}</Link>
 
           <Link
             to="/dashboard"
             onClick={() => { setDriverSection("profile"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: driverSection === "profile" ? "#fff" : C.navy,
+              color: driverSection === "profile" ? "#fff" : headerText,
               background: driverSection === "profile" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >আমার প্রোফাইল</Link>
+          >{language === "en" ? "My Profile" : "আমার প্রোফাইল"}</Link>
 
           <Link
             to="/dashboard"
             onClick={() => { setDriverSection("myid"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: driverSection === "myid" ? "#fff" : C.navy,
+              color: driverSection === "myid" ? "#fff" : headerText,
               background: driverSection === "myid" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >আমার আইডি</Link>
+          >{language === "en" ? "My ID" : "আমার আইডি"}</Link>
 
-          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, flexShrink: 0 }}>
-            <LogOut size={16} /> লগআউট
+          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, color: headerText, flexShrink: 0 }}>
+            <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
           </button>
         </nav>
       ) : isOwner ? (
@@ -379,43 +584,43 @@ function Header({
         }}>
           <NavLink to="/" onClick={() => setOpen(false)} style={({ isActive }) => ({
             ...navStyle({ isActive }), flexShrink: 0
-          })}>হোম</NavLink>
+          })}>{language === "en" ? "Home" : "হোম"}</NavLink>
 
           <Link
             to="/dashboard"
             onClick={() => { setOwnerSection("dashboard"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: ownerSection === "dashboard" ? "#fff" : C.navy,
+              color: ownerSection === "dashboard" ? "#fff" : headerText,
               background: ownerSection === "dashboard" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >ড্যাশবোর্ড</Link>
+          >{language === "en" ? "Dashboard" : "ড্যাশবোর্ড"}</Link>
 
           <Link
             to="/dashboard"
             onClick={() => { setOwnerSection("profile"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: ownerSection === "profile" ? "#fff" : C.navy,
+              color: ownerSection === "profile" ? "#fff" : headerText,
               background: ownerSection === "profile" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >আমার প্রোফাইল</Link>
+          >{language === "en" ? "My Profile" : "আমার প্রোফাইল"}</Link>
 
           <Link
             to="/dashboard"
             onClick={() => { setOwnerSection("notifications"); setOpen(false); }}
             style={{
               textDecoration: "none", flexShrink: 0,
-              color: ownerSection === "notifications" ? "#fff" : C.navy,
+              color: ownerSection === "notifications" ? "#fff" : headerText,
               background: ownerSection === "notifications" ? "#0865B8" : "transparent",
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
-          >নোটিফিকেশন</Link>
+          >{language === "en" ? "Notifications" : "নোটিফিকেশন"}</Link>
 
-          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, flexShrink: 0 }}>
-            <LogOut size={16} /> লগআউট
+          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, color: headerText, flexShrink: 0 }}>
+            <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
           </button>
         </nav>
       ) : (
@@ -424,24 +629,24 @@ function Header({
         }}>
           <NavLink to="/" style={({ isActive }) => ({
             ...navStyle({ isActive }), background: isActive ? "#0865B8" : "transparent",
-            color: isActive ? "#fff" : "#152B45", padding: "12px 17px",
+            color: isActive ? "#fff" : headerText, padding: "12px 17px",
             borderRadius: 10, boxShadow: isActive ? "0 3px 9px #0755a033" : "none"
-          })}>⌂ হোম</NavLink>
-          <NavLink to="/drivers" style={navStyle}>ড্রাইভার খুঁজুন</NavLink>
-          <NavLink to="/jobs" style={navStyle}>ড্রাইভার চাকরি</NavLink>
-          <NavLink to="/duties" style={navStyle}>বদলি ডিউটি</NavLink>
-          {user && <NavLink to="/dashboard" style={navStyle}>ড্যাশবোর্ড</NavLink>}
+          })}>⌂ {language === "en" ? "Home" : "হোম"}</NavLink>
+          <NavLink to="/drivers" style={navStyle}>{language === "en" ? "Find Drivers" : "ড্রাইভার খুঁজুন"}</NavLink>
+          <NavLink to="/jobs" style={navStyle}>{language === "en" ? "Driver Jobs" : "ড্রাইভার চাকরি"}</NavLink>
+          <NavLink to="/duties" style={navStyle}>{language === "en" ? "Substitute Duty" : "বদলি ডিউটি"}</NavLink>
+          {user && <NavLink to="/dashboard" style={navStyle}>{language === "en" ? "Dashboard" : "ড্যাশবোর্ড"}</NavLink>}
           {!user
             ? <>
-                <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ লগইন</Link>
-                <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>রেজিস্ট্রেশন</Link>
+                <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ {language === "en" ? "Login" : "লগইন"}</Link>
+                <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>{language === "en" ? "Register" : "রেজিস্ট্রেশন"}</Link>
               </>
-            : <button onClick={signOut} style={plainBtn}><LogOut size={16} /> লগআউট</button>}
+            : <button onClick={signOut} style={{ ...plainBtn, color: headerText }}><LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}</button>}
         </nav>
       )}
     </div>
 
-    <style>{`@media(max-width:760px){.cdb-menu{display:block!important}.cdb-nav:not(.one-line-nav){width:100%;gap:9px!important;justify-content:center}.cdb-nav:not(.one-line-nav) a{font-size:13px}.one-line-nav{width:100%;gap:6px!important}.one-line-nav a,.one-line-nav button{font-size:12px!important;padding:7px 8px!important}}`}</style>
+    <style>{`@media(max-width:760px){.cdb-menu{display:none!important}.cdb-nav:not(.one-line-nav){width:100%;gap:9px!important;justify-content:center}.cdb-nav:not(.one-line-nav) a{font-size:13px}.one-line-nav{width:100%;gap:6px!important}.one-line-nav a,.one-line-nav button{font-size:12px!important;padding:7px 8px!important}}`}</style>
   </header>;
 }
 
@@ -1788,7 +1993,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
             {apps.length ? apps.map(a => {
               const ownerContact = a.status === "accepted" ? ownerContacts[a.id] : null;
               return <div key={a.id} style={listRow}>
-                <div>
+                <div style={{ flex: 1, minWidth: 220 }}>
                   <b>
                     {a.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}
                     {a.postInfo?.title ? ` — ${a.postInfo.title}` : a.postInfo?.vehicle_type ? ` — ${a.postInfo.vehicle_type}` : ""}
@@ -1796,10 +2001,34 @@ function DriverDashboard({ user, profile, refresh, section }) {
                   <p>অবস্থা: {a.status}</p>
                   {a.cancellation_reason && <small>বাতিলের কারণ: {a.cancellation_reason}</small>}
                   {a.status === "accepted" && ownerContact && (
-                    <div style={{ background: C.pale, padding: 10, borderRadius: 9, marginTop: 8 }}>
-                      <p style={{ margin: "0 0 4px" }}><b>মালিকের নাম:</b> {ownerContact.full_name || "নেই"}</p>
-                      <p style={{ margin: "0 0 4px" }}><b>ঠিকানা:</b> {ownerContact.address || "নেই"}</p>
-                      <p style={{ margin: 0 }}><b>মোবাইল নম্বর:</b> {ownerContact.phone || "নেই"}</p>
+                    <div style={{
+                      background: C.pale, padding: 12, borderRadius: 10, marginTop: 8,
+                      display: "flex", alignItems: "center", justifyContent: "space-between",
+                      gap: 12, flexWrap: "wrap"
+                    }}>
+                      <div>
+                        <p style={{ margin: "0 0 4px" }}><b>মালিকের নাম:</b> {ownerContact.full_name || "নেই"}</p>
+                        <p style={{ margin: "0 0 4px" }}><b>ঠিকানা:</b> {ownerContact.address || "নেই"}</p>
+                        <p style={{ margin: 0 }}><b>মোবাইল নম্বর:</b> {ownerContact.phone || "নেই"}</p>
+                      </div>
+                      {ownerContact.photo_path ? (
+                        <img
+                          src={publicPhoto(ownerContact.photo_path)}
+                          alt="মালিকের ছবি"
+                          style={{
+                            width: 74, height: 74, objectFit: "cover",
+                            borderRadius: "50%", border: `2px solid ${C.border}`,
+                            flexShrink: 0
+                          }}
+                        />
+                      ) : (
+                        <div style={{
+                          width: 74, height: 74, borderRadius: "50%",
+                          background: "#fff", border: `1px solid ${C.border}`,
+                          display: "grid", placeItems: "center", color: C.muted,
+                          fontSize: 12, flexShrink: 0
+                        }}>ছবি নেই</div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -3118,6 +3347,10 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [driverSection, setDriverSection] = useState("dashboard");
   const [ownerSection, setOwnerSection] = useState("dashboard");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [language, setLanguage] = useState("bn");
+  const [darkMode, setDarkMode] = useState(false);
 
   const refresh = async () => {
     const { data: { user: u } } = await supabase.auth.getUser();
@@ -3190,7 +3423,8 @@ function App() {
 
   return <div className="app-shell" style={{
     minHeight: "100vh", display: "flex", flexDirection: "column",
-    background: "#062C58", color: C.navy,
+    background: darkMode ? "#061121" : "#062C58",
+    color: darkMode ? "#E6F1FF" : C.navy,
     fontFamily: "'Hind Siliguri',Arial,sans-serif"
   }}>
     <Header
@@ -3201,9 +3435,54 @@ function App() {
       setDriverSection={setDriverSection}
       ownerSection={ownerSection}
       setOwnerSection={setOwnerSection}
+      onOpenDrawer={() => setDrawerOpen(true)}
+      language={language}
+      darkMode={darkMode}
     />
 
-    <main className="app-main" style={{ flex: "1 0 auto", background: C.bg }}>
+    <SideDrawer
+      open={drawerOpen}
+      onClose={() => setDrawerOpen(false)}
+      user={user}
+      role={profile?.role}
+      signOut={signOut}
+      driverSection={driverSection}
+      setDriverSection={setDriverSection}
+      ownerSection={ownerSection}
+      setOwnerSection={setOwnerSection}
+      language={language}
+      setLanguage={setLanguage}
+      darkMode={darkMode}
+      setDarkMode={setDarkMode}
+      onOpenHelp={() => setHelpOpen(true)}
+    />
+
+    <DetailsModal
+      title="হেল্প ও আমাদের সম্পর্কে"
+      onClose={() => setHelpOpen(false)}
+    >
+      <p style={{ margin: 0 }}>
+        <b>Chattogram Driver Bazar BD</b> চট্টগ্রাম জেলার চালক ও গাড়ির মালিকদের জন্য তৈরি একটি নির্ভরযোগ্য প্ল্যাটফর্ম।
+      </p>
+      <p style={{ margin: 0 }}>
+        <b>হেল্প ইমেইল:</b>{" "}
+        <a href="mailto:juwelkhan1314@gmail.com">juwelkhan1314@gmail.com</a>
+      </p>
+      <p style={{ margin: 0 }}>
+        <b>হোয়াটসঅ্যাপ:</b>{" "}
+        <a href="https://wa.me/8801624865301" target="_blank" rel="noreferrer">
+          01624865301
+        </a>
+      </p>
+      <p style={{ margin: 0, color: C.muted }}>
+        ওয়েবসাইট সংক্রান্ত যেকোনো সহায়তা বা পরামর্শের জন্য সরাসরি মেইল বা হোয়াটসঅ্যাপে যোগাযোগ করতে পারেন।
+      </p>
+    </DetailsModal>
+
+    <main className="app-main" style={{
+      flex: "1 0 auto",
+      background: darkMode ? "#0B192C" : C.bg
+    }}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/drivers" element={<DriverSearch />} />

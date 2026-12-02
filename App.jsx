@@ -11,6 +11,198 @@ import { supabase, isSupabaseConfigured } from "./supabase";
 
 const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
 
+/* ============================================================================
+   [PUSH-1] এখানে আপনার দেওয়া PUBLIC KEY-এর অংশ বসানো আছে।
+   আপনি নিজের রাখা "শেষের সামান্য অংশটুকু" ঠিক এর শেষে জুড়ে দেবেন (স্পেস ছাড়া)।
+   ============================================================================ */
+const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5";
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+/* ============================================================================
+   [PUSH-2] পুশ সাবস্ক্রিপশন নিয়ে Supabase `push_subscriptions`-এ সেভ করার ফাংশন
+   ============================================================================ */
+async function subscribeUserToPush(userId, options = {}) {
+  const silent = !!options.silent;
+  if (!userId) return false;
+
+  if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.length < 60) {
+    if (!silent) {
+      alert("আগে App.jsx-এ VAPID_PUBLIC_KEY-এর বাকি শেষের অংশটুকু জুড়ে নিন।");
+    }
+    return false;
+  }
+
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    if (!silent) {
+      alert("এই ব্রাউজারে পুশ নোটিফিকেশন সাপোর্ট করে না।");
+    }
+    return false;
+  }
+
+  let permission = Notification.permission;
+  if (permission === "default") {
+    permission = await Notification.requestPermission();
+  }
+
+  if (permission !== "granted") {
+    if (!silent) {
+      alert("পুশ নোটিফিকেশন চালু করতে হলে ব্রাউজারে Allow (অনুমতি) দিতে হবে।");
+    }
+    return false;
+  }
+
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY.trim()),
+      });
+    }
+
+    const subJson = subscription.toJSON();
+    const endpoint = subJson.endpoint;
+    const p256dh = subJson.keys?.p256dh;
+    const auth = subJson.keys?.auth;
+
+    if (!endpoint || !p256dh || !auth) {
+      if (!silent) alert("পুশ সাবস্ক্রিপশন তথ্য পাওয়া যায়নি।");
+      return false;
+    }
+
+    const { error } = await supabase
+      .from("push_subscriptions")
+      .upsert(
+        {
+          user_id: userId,
+          endpoint,
+          p256dh,
+          auth,
+        },
+        { onConflict: "endpoint" }
+      );
+
+    if (error) {
+      console.error("Push subscription save error:", error);
+      if (!silent) alert("পুশ নোটিফিকেশন সংরক্ষণ করা যায়নি।");
+      return false;
+    }
+
+    if (!silent) {
+      alert("নোটিফিকেশন সফলভাবে চালু হয়েছে!");
+    }
+    return true;
+  } catch (err) {
+    console.error("Push subscribe error:", err);
+    if (!silent) {
+      alert("নোটিফিকেশন চালু করা যায়নি। আবার চেষ্টা করুন।");
+    }
+    return false;
+  }
+}
+
+/* ============================================================================
+   [PUSH-3] পেজে ঢুকলে বোঝার মতো অটো মেসেজ ব্যানার + ম্যানুয়াল চালু বাটন
+   ============================================================================ */
+function PushPromptBanner({ userId, darkMode, onEnabled }) {
+  const [visible, setVisible] = useState(false);
+  const [enabling, setEnabling] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!userId || typeof window === "undefined") return;
+
+    (async () => {
+      if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+        return;
+      }
+
+      if (Notification.permission === "denied") {
+        if (active) setVisible(true);
+        return;
+      }
+
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const existingSub = await reg.pushManager.getSubscription();
+        if (active && (!existingSub || Notification.permission !== "granted")) {
+          setVisible(true);
+        }
+      } catch {
+        if (active) setVisible(true);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  if (!visible || !userId) return null;
+
+  const handleEnableClick = async () => {
+    setEnabling(true);
+    const ok = await subscribeUserToPush(userId, { silent: false });
+    setEnabling(false);
+    if (ok) {
+      setVisible(false);
+      if (onEnabled) onEnabled();
+    }
+  };
+
+  return (
+    <div style={{
+      background: darkMode ? "#112240" : "#E8F4FF",
+      border: `1px solid ${darkMode ? "#233554" : "#9EC9F2"}`,
+      borderRadius: 13,
+      padding: "12px 14px",
+      marginBottom: 14,
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 12,
+      flexWrap: "wrap"
+    }}>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontWeight: 800, color: darkMode ? "#E6F1FF" : C.navy, fontSize: 15 }}>
+          🔔 পুশ নোটিফিকেশন চালু করুন
+        </div>
+        <div style={{ color: darkMode ? "#B8C7D9" : C.muted, fontSize: 13, marginTop: 3, lineHeight: 1.5 }}>
+          অ্যাপ ব্যাকগ্রাউন্ডে বা বন্ধ থাকলেও নতুন চাকরি, বদলি ডিউটি, অফার বা আবেদনের খবর সাথে সাথে ফোনে পেতে নোটিফিকেশন চালু রাখুন।
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <Btn tone="green" disabled={enabling} onClick={handleEnableClick}>
+          <Bell size={15} /> {enabling ? "চালু হচ্ছে..." : "নোটিফিকেশন চালু করুন"}
+        </Btn>
+        <button
+          type="button"
+          onClick={() => setVisible(false)}
+          style={{
+            border: 0, background: "transparent", color: darkMode ? "#B8C7D9" : C.muted,
+            fontWeight: 700, fontSize: 12, cursor: "pointer", padding: "6px 8px"
+          }}
+        >
+          পরে করব
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const C = {
   navy: "#082F61", navy2: "#0755A0", pale: "#E8F4FF",
   border: "#D5E6F5", muted: "#647B91", red: "#B42318",
@@ -68,7 +260,6 @@ function format12HourTime(raw) {
   const str = String(raw).trim();
   if (!str) return "";
 
-  // Already in 12h AM/PM format (e.g. "08:30 AM" or "10:15 PM")
   const ampmMatch = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)$/);
   if (ampmMatch) {
     const h = String(Math.min(12, Math.max(1, Number(ampmMatch[1])))).padStart(2, "0");
@@ -76,7 +267,6 @@ function format12HourTime(raw) {
     return `${h}:${m} ${ampmMatch[3].toUpperCase()}`;
   }
 
-  // Convert 24h "HH:MM" (including 22:00 / 23:00) to 12h AM/PM
   const h24Match = str.match(/^(\d{1,2}):(\d{2})/);
   if (h24Match) {
     const hour24 = Number(h24Match[1]);
@@ -498,6 +688,27 @@ function SideDrawer({
         <button type="button" onClick={() => goSection("notifications")} style={menuItemBtn}>
           <Bell size={17} /> {language === "en" ? "Notifications" : "নোটিফিকেশন"}
         </button>
+
+        {/* ====================================================================
+            [PUSH-3] ৩ ডট / ড্রয়ার মেনুতে "নোটিফিকেশন চালু করুন" বাটন
+           ==================================================================== */}
+        {user && (
+          <button
+            type="button"
+            onClick={async () => {
+              await subscribeUserToPush(user.id, { silent: false });
+              onClose();
+            }}
+            style={{
+              ...menuItemBtn,
+              background: C.green,
+              color: "#fff",
+              border: 0
+            }}
+          >
+            <Bell size={17} /> নোটিফিকেশন চালু করুন
+          </button>
+        )}
 
         {isAdminUser(user) && (
           <button type="button" onClick={() => goSection("admin")} style={menuItemBtn}>
@@ -1156,13 +1367,13 @@ function Auth({ mode, refresh }) {
         setConfirmPassword("");
         nav("/login");
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
           password
         });
         if (error) throw error;
-        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
-          Notification.requestPermission().catch(() => {});
+        if (signInData?.user?.id) {
+          subscribeUserToPush(signInData.user.id, { silent: true }).catch(() => {});
         }
         await refresh();
         nav("/dashboard");
@@ -1898,7 +2109,7 @@ function DriverSearch() {
   </div>;
 }
 
-function DriverDashboard({ user, profile, refresh, section }) {
+function DriverDashboard({ user, profile, refresh, section, darkMode }) {
   const navigate = useNavigate();
   const [subView, setSubView] = useState(null);
   const [newJobs, setNewJobs] = useState([]);
@@ -2436,11 +2647,20 @@ function DriverDashboard({ user, profile, refresh, section }) {
   );
 
   return <div>
+    <PushPromptBanner userId={user?.id} darkMode={darkMode} />
     <Notice text={msg} error={msgErr} />
 
     {section === "dashboard" && (
       <>
-        <h1>ড্যাশবোর্ড</h1>
+        {/* ====================================================================
+            [PUSH-3] ড্রাইভার ড্যাশবোর্ড লাইনে "নোটিফিকেশন চালু করুন" বাটন
+           ==================================================================== */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+          <h1 style={{ margin: 0 }}>ড্যাশবোর্ড</h1>
+          <Btn tone="green" onClick={() => subscribeUserToPush(user?.id, { silent: false })}>
+            <Bell size={16} /> নোটিফিকেশন চালু করুন
+          </Btn>
+        </div>
 
         {!subView && (
           <div style={cardsGrid}>
@@ -2958,7 +3178,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
   </div>;
 }
 
-function OwnerDashboard({ user, profile, refresh, section, setSection }) {
+function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode }) {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
   const [duties, setDuties] = useState([]);
@@ -3482,11 +3702,25 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   ];
 
   return <div>
+    <PushPromptBanner userId={user?.id} darkMode={darkMode} />
     <Notice text={msg} error={msgErr} />
 
     {section === "dashboard" && (
       <>
-        <Panel title="ড্যাশবোর্ড" right={<span style={{ color: C.muted }}>{profile?.full_name || "মালিক"}</span>}>
+        <Panel
+          title="ড্যাশবোর্ড"
+          right={
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              {/* ==================================================================
+                  [PUSH-3] মালিক ড্যাশবোর্ড লাইনে "নোটিফিকেশন চালু করুন" বাটন
+                 ================================================================== */}
+              <Btn tone="green" onClick={() => subscribeUserToPush(user?.id, { silent: false })}>
+                <Bell size={16} /> নোটিফিকেশন চালু করুন
+              </Btn>
+              <span style={{ color: C.muted }}>{profile?.full_name || "মালিক"}</span>
+            </div>
+          }
+        >
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {dashboardTabs.map(([v, l]) => <button key={v} onClick={() => setTab(v)} style={{
               padding: "9px 12px", borderRadius: 8, border: `1px solid ${C.border}`,
@@ -4037,7 +4271,7 @@ function PrivateInfo({ info }) {
 
 function Dashboard({
   user, profile, refresh,
-  driverSection, ownerSection, setOwnerSection
+  driverSection, ownerSection, setOwnerSection, darkMode
 }) {
   const role = profile?.role || user.user_metadata?.role || "driver";
   return <div style={mainStyle}>
@@ -4048,12 +4282,14 @@ function Dashboard({
           refresh={refresh}
           section={ownerSection}
           setSection={setOwnerSection}
+          darkMode={darkMode}
         />
       : <DriverDashboard
           user={user}
           profile={profile}
           refresh={refresh}
           section={driverSection}
+          darkMode={darkMode}
         />}
   </div>;
 }
@@ -4194,6 +4430,7 @@ function App() {
                 driverSection={driverSection}
                 ownerSection={ownerSection}
                 setOwnerSection={setOwnerSection}
+                darkMode={darkMode}
               />
             : <Auth mode="login" refresh={refresh} />
         } />

@@ -34,9 +34,9 @@ const VEHICLE_TYPE_OPTIONS = [
 ];
 
 const MEAL_OPTIONS = [
-  { value: "দুপুর লান্স", label: "দুপুর লান্স" },
+  { value: "দুপুর লাঞ্চ", label: "দুপুর লাঞ্চ" },
   { value: "রাতে ডিনার", label: "রাতে ডিনার" },
-  { value: "দুপুর+রাত", label: "দুপুর+রাত" },
+  { value: "দুপুর/রাত", label: "দুপুর/রাত" },
   { value: "শুধু নাস্তা", label: "শুধু নাস্তা" },
   { value: "কিছুই নাই", label: "কিছুই নাই" }
 ];

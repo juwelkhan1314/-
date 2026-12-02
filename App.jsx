@@ -60,6 +60,121 @@ const DUTY_HOUR_OPTIONS = [
   { value: "12", label: "১২" }
 ];
 
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, "0"));
+
+function format12HourTime(raw) {
+  if (!raw) return "";
+  const str = String(raw).trim();
+  if (!str) return "";
+
+  // Already in 12h AM/PM format (e.g. "08:30 AM" or "10:15 PM")
+  const ampmMatch = str.match(/^(\d{1,2}):(\d{2})\s*(AM|PM|am|pm)$/);
+  if (ampmMatch) {
+    const h = String(Math.min(12, Math.max(1, Number(ampmMatch[1])))).padStart(2, "0");
+    const m = String(Math.min(59, Math.max(0, Number(ampmMatch[2])))).padStart(2, "0");
+    return `${h}:${m} ${ampmMatch[3].toUpperCase()}`;
+  }
+
+  // Convert 24h "HH:MM" (including 22:00 / 23:00) to 12h AM/PM
+  const h24Match = str.match(/^(\d{1,2}):(\d{2})/);
+  if (h24Match) {
+    const hour24 = Number(h24Match[1]);
+    const min = String(Math.min(59, Math.max(0, Number(h24Match[2])))).padStart(2, "0");
+    if (hour24 >= 0 && hour24 <= 23) {
+      const period = hour24 >= 12 ? "PM" : "AM";
+      const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+      return `${String(hour12).padStart(2, "0")}:${min} ${period}`;
+    }
+  }
+
+  return str;
+}
+
+function parse12HourParts(raw) {
+  const formatted = format12HourTime(raw);
+  const m = formatted.match(/^(\d{2}):(\d{2})\s+(AM|PM)$/);
+  if (m) {
+    return { hour: m[1], minute: m[2], period: m[3] };
+  }
+  return { hour: "08", minute: "00", period: "AM" };
+}
+
+function Clock12Picker({ label, value, onChange }) {
+  const parts = parse12HourParts(value);
+  const hasValue = !!String(value || "").trim();
+
+  const updateParts = (nextHour, nextMin, nextPeriod) => {
+    onChange(`${nextHour}:${nextMin} ${nextPeriod}`);
+  };
+
+  return <div style={{ display: "grid", gap: 5 }}>
+    {label && <span style={{ fontSize: 14, fontWeight: 600, color: C.navy }}>{label}</span>}
+    <div style={{
+      display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap",
+      padding: "7px 9px", border: `1px solid ${C.border}`, borderRadius: 9,
+      background: "#fff"
+    }}>
+      <select
+        aria-label={`${label || "সময়"} ঘণ্টা`}
+        value={hasValue ? parts.hour : ""}
+        onChange={e => updateParts(e.target.value || "08", parts.minute, parts.period)}
+        style={{
+          padding: "6px 8px", border: `1px solid ${C.border}`, borderRadius: 7,
+          font: "inherit", background: "#fff", fontWeight: 700, color: C.navy
+        }}
+      >
+        <option value="">ঘণ্টা</option>
+        {HOURS_12.map(h => <option key={h} value={h}>{h}</option>)}
+      </select>
+
+      <span style={{ fontWeight: 800, color: C.navy }}>:</span>
+
+      <select
+        aria-label={`${label || "সময়"} মিনিট`}
+        value={hasValue ? parts.minute : ""}
+        onChange={e => updateParts(parts.hour, e.target.value, parts.period)}
+        style={{
+          padding: "6px 8px", border: `1px solid ${C.border}`, borderRadius: 7,
+          font: "inherit", background: "#fff", fontWeight: 700, color: C.navy
+        }}
+      >
+        <option value="">মিনিট</option>
+        {MINUTES_60.map(m => <option key={m} value={m}>{m}</option>)}
+      </select>
+
+      <select
+        aria-label={`${label || "সময়"} AM/PM`}
+        value={parts.period}
+        onChange={e => updateParts(parts.hour, parts.minute, e.target.value)}
+        style={{
+          padding: "6px 8px", border: `1px solid ${C.border}`, borderRadius: 7,
+          font: "inherit", background: C.pale, fontWeight: 800, color: C.navy
+        }}
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+
+      {hasValue && (
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          style={{
+            border: 0, background: "transparent", color: C.muted,
+            fontSize: 12, fontWeight: 700, cursor: "pointer", padding: "2px 6px"
+          }}
+        >মুছুন</button>
+      )}
+    </div>
+    {hasValue && (
+      <small style={{ color: C.muted, fontSize: 12 }}>
+        নির্বাচিত সময়: <b>{format12HourTime(value)}</b>
+      </small>
+    )}
+  </div>;
+}
+
 function isAdminUser(user) {
   return (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
 }
@@ -67,6 +182,17 @@ function isAdminUser(user) {
 function isValidBdPhone(phone) {
   const clean = String(phone || "").replace(/[\s-]/g, "");
   return /^01[3-9]\d{8}$/.test(clean) || /^\+8801[3-9]\d{8}$/.test(clean) || /^8801[3-9]\d{8}$/.test(clean);
+}
+
+function triggerScreenNotification(title, body) {
+  if (typeof window === "undefined" || !("Notification" in window)) return;
+  try {
+    if (Notification.permission === "granted") {
+      new Notification(title || "নোটিফিকেশন", { body: body || "" });
+    }
+  } catch {
+    // ignore browser notification errors
+  }
 }
 
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
@@ -160,6 +286,11 @@ function DetailsModal({ title, isOpen = true, onClose, children }) {
 function PostDetailsBody({ item, kind }) {
   if (!item) return null;
   const isJob = kind === "jobs";
+  const morningFormatted = format12HourTime(item.morning_duty_time);
+  const nightFormatted = format12HourTime(item.night_duty_time);
+  const startFormatted = format12HourTime(item.start_time);
+  const endFormatted = format12HourTime(item.end_time);
+
   return <>
     <p style={{ margin: 0 }}><b>ধরন:</b> {isJob ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</p>
     {item.title && <p style={{ margin: 0 }}><b>পদের নাম:</b> {item.title}</p>}
@@ -167,19 +298,19 @@ function PostDetailsBody({ item, kind }) {
     <p style={{ margin: 0 }}><b>এলাকা / কর্মস্থল:</b> {item.location || item.start_location || "ঠিকানা উল্লেখ নেই"}</p>
     {item.start_location && <p style={{ margin: 0 }}><b>শুরুর স্থান:</b> {item.start_location}</p>}
     {item.destination && <p style={{ margin: 0 }}><b>গন্তব্য:</b> {item.destination}</p>}
-    {(item.morning_duty_time || item.night_duty_time) && (
+    {(morningFormatted || nightFormatted) && (
       <p style={{ margin: 0 }}>
         <b>ডিউটি:</b>{" "}
-        {item.morning_duty_time ? `সকাল - ${item.morning_duty_time}` : ""}
-        {item.morning_duty_time && item.night_duty_time ? " | " : ""}
-        {item.night_duty_time ? `রাত - ${item.night_duty_time}` : ""}
+        {morningFormatted ? `সকাল - ${morningFormatted}` : ""}
+        {morningFormatted && nightFormatted ? " | " : ""}
+        {nightFormatted ? `রাত - ${nightFormatted}` : ""}
       </p>
     )}
     {item.meal_option && <p style={{ margin: 0 }}><b>খাবার:</b> {item.meal_option}</p>}
     {item.duty_date && <p style={{ margin: 0 }}><b>ডিউটির তারিখ:</b> {item.duty_date}</p>}
-    {(item.start_time || item.end_time) && (
+    {(startFormatted || endFormatted) && (
       <p style={{ margin: 0 }}>
-        <b>সময়:</b> {item.start_time || ""} {item.start_time && item.end_time ? "-" : ""} {item.end_time || ""}
+        <b>সময়:</b> {startFormatted || ""} {startFormatted && endFormatted ? "-" : ""} {endFormatted || ""}
       </p>
     )}
     {item.duration_hours && <p style={{ margin: 0 }}><b>ঘণ্টা:</b> {item.duration_hours} ঘণ্টা</p>}
@@ -477,7 +608,7 @@ function SideDrawer({
 }
 
 function Header({
-  user, role, signOut,
+  user, role,
   driverSection, setDriverSection,
   ownerSection, setOwnerSection,
   onOpenDrawer,
@@ -599,10 +730,6 @@ function Header({
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
           >{language === "en" ? "My ID" : "আমার আইডি"}</Link>
-
-          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, color: headerText, flexShrink: 0 }}>
-            <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
-          </button>
         </nav>
       ) : isOwner ? (
         <nav className="cdb-nav one-line-nav" style={{
@@ -658,10 +785,6 @@ function Header({
               }}
             >{language === "en" ? "Admin" : "অ্যাডমিন"}</Link>
           )}
-
-          <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, color: headerText, flexShrink: 0 }}>
-            <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
-          </button>
         </nav>
       ) : (
         <nav className={`cdb-nav ${open ? "open" : ""}`} style={{
@@ -675,13 +798,12 @@ function Header({
           <NavLink to="/drivers" style={navStyle}>{language === "en" ? "Find Drivers" : "ড্রাইভার খুঁজুন"}</NavLink>
           <NavLink to="/jobs" style={navStyle}>{language === "en" ? "Driver Jobs" : "ড্রাইভার চাকরি"}</NavLink>
           <NavLink to="/duties" style={navStyle}>{language === "en" ? "Substitute Duty" : "বদলি ডিউটি"}</NavLink>
-          {user && <NavLink to="/dashboard" style={navStyle}>{language === "en" ? "Dashboard" : "ড্যাশবোর্ড"}</NavLink>}
           {!user
             ? <>
                 <Link to="/login" style={{ ...smallReg, background: "#E6F3FF", padding: "12px 22px", fontSize: 15 }}>♟ {language === "en" ? "Login" : "লগইন"}</Link>
                 <Link to="/register?role=driver" style={{ ...smallReg, padding: "12px 15px" }}>{language === "en" ? "Register" : "রেজিস্ট্রেশন"}</Link>
               </>
-            : <button onClick={signOut} style={{ ...plainBtn, color: headerText }}><LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}</button>}
+            : null}
         </nav>
       )}
     </div>
@@ -693,22 +815,24 @@ function Header({
 const navStyle = ({ isActive }) => ({
   textDecoration: "none", color: isActive ? C.navy2 : C.muted, fontWeight: 800
 });
-const plainBtn = {
-  border: 0, background: "none", color: C.navy, fontWeight: 800,
-  cursor: "pointer", display: "flex", alignItems: "center", gap: 5
-};
 const smallReg = {
   textDecoration: "none", fontSize: 12, fontWeight: 800, color: C.navy,
   background: C.pale, border: `1px solid ${C.border}`,
   padding: "7px 9px", borderRadius: 8
 };
 
-function Home() {
+function Home({ user }) {
   const actions = [
     { to: "/drivers", icon: <Search size={39} />, title: "অভিজ্ঞ ড্রাইভার খুঁজুন", desc: "অভিজ্ঞ ও দক্ষ ড্রাইভারের প্রোফাইল দেখুন", cta: "এখনই দেখুন" },
     { to: "/jobs", icon: <BriefcaseBusiness size={39} />, title: "ড্রাইভার চাকরি", desc: "চট্টগ্রাম জেলার চাকরির বিজ্ঞাপন দেখুন", cta: "চাকরি দেখুন" },
     { to: "/duties", icon: <CalendarClock size={39} />, title: "বদলি ডিউটি পোস্ট", desc: "অস্থায়ী ও দৈনিক ডিউটি খুঁজুন", cta: "ডিউটি দেখুন" },
-    { to: "/guest-job", icon: <FileText size={39} />, title: "রেজিস্ট্রেশন ছাড়া মালিকের চাকরি পোস্ট", desc: "মালিকের তথ্য যাচাই করে চাকরির পোস্টের আবেদন দিন", cta: "এখনই পোস্ট করুন" }
+    ...(!user ? [{
+      to: "/guest-job",
+      icon: <FileText size={39} />,
+      title: "রেজিস্ট্রেশন ছাড়া মালিকের চাকরি পোস্ট",
+      desc: "মালিকের তথ্য যাচাই করে চাকরির পোস্টের আবেদন দিন",
+      cta: "এখনই পোস্ট করুন"
+    }] : [])
   ];
 
   return <div style={{
@@ -770,7 +894,9 @@ function Home() {
 
     <section style={{ maxWidth: 1200, margin: "0 auto", padding: "18px 22px 28px" }}>
       <div style={{
-        display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 13
+        display: "grid",
+        gridTemplateColumns: user ? "repeat(3,minmax(0,1fr))" : "repeat(4,minmax(0,1fr))",
+        gap: 13
       }} className="cdb-services">
         {actions.map(a => <Link key={a.to} to={a.to} style={{
           textDecoration: "none", background: "#fff", border: "1px solid #D8E8F7",
@@ -1035,6 +1161,9 @@ function Auth({ mode, refresh }) {
           password
         });
         if (error) throw error;
+        if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
+          Notification.requestPermission().catch(() => {});
+        }
         await refresh();
         nav("/dashboard");
       }
@@ -1318,7 +1447,8 @@ const authBox = {
   padding: 22, width: "min(100%,430px)", display: "grid", gap: 13
 };
 
-function GuestJobPost() {
+function GuestJobPost({ user }) {
+  const navigate = useNavigate();
   const [postType, setPostType] = useState("job");
   const [form, setForm] = useState({
     owner_name: "",
@@ -1342,6 +1472,14 @@ function GuestJobPost() {
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [user, navigate]);
+
+  if (user) return null;
 
   const handleSubmit = async e => {
     e.preventDefault();
@@ -1384,13 +1522,13 @@ function GuestJobPost() {
         start_location: postType === "substitute_duty" ? (form.start_location.trim() || null) : null,
         destination: postType === "substitute_duty" ? (form.destination || "চট্টগ্রাম সিটি") : null,
         duty_date: postType === "substitute_duty" && form.duty_date ? form.duty_date : null,
-        start_time: postType === "substitute_duty" && form.start_time ? form.start_time : null,
-        end_time: postType === "substitute_duty" && form.end_time ? form.end_time : null,
+        start_time: postType === "substitute_duty" && form.start_time ? format12HourTime(form.start_time) : null,
+        end_time: postType === "substitute_duty" && form.end_time ? format12HourTime(form.end_time) : null,
         duration_hours: postType === "substitute_duty" && form.duration_hours !== "" ? Number(form.duration_hours) : null,
         salary: postType === "job" && form.salary !== "" ? Number(form.salary) : null,
         pay: postType === "substitute_duty" && form.pay !== "" ? Number(form.pay) : null,
-        morning_duty_time: postType === "job" && form.morning_duty_time.trim() ? form.morning_duty_time.trim() : null,
-        night_duty_time: postType === "job" && form.night_duty_time.trim() ? form.night_duty_time.trim() : null,
+        morning_duty_time: postType === "job" && form.morning_duty_time.trim() ? format12HourTime(form.morning_duty_time.trim()) : null,
+        night_duty_time: postType === "job" && form.night_duty_time.trim() ? format12HourTime(form.night_duty_time.trim()) : null,
         meal_option: postType === "job" ? (form.meal_option || "দুপুর লাঞ্চ") : null,
         description: form.description.trim() || null,
         status: "pending"
@@ -1505,18 +1643,16 @@ function GuestJobPost() {
             onChange={e => setForm({ ...form, salary: e.target.value })}
           />
 
-          <Field
+          <Clock12Picker
             label="সকালের ডিউটি সময়"
             value={form.morning_duty_time}
-            onChange={e => setForm({ ...form, morning_duty_time: e.target.value })}
-            placeholder="যেমন: ৮:০০ AM - ১:০০ PM"
+            onChange={val => setForm({ ...form, morning_duty_time: val })}
           />
 
-          <Field
+          <Clock12Picker
             label="রাতের ডিউটি সময়"
             value={form.night_duty_time}
-            onChange={e => setForm({ ...form, night_duty_time: e.target.value })}
-            placeholder="যেমন: ৮:০০ PM - ১১:০০ PM"
+            onChange={val => setForm({ ...form, night_duty_time: val })}
           />
 
           <SelectField
@@ -1558,6 +1694,18 @@ function GuestJobPost() {
             type="date"
             value={form.duty_date}
             onChange={e => setForm({ ...form, duty_date: e.target.value })}
+          />
+
+          <Clock12Picker
+            label="শুরু"
+            value={form.start_time}
+            onChange={val => setForm({ ...form, start_time: val })}
+          />
+
+          <Clock12Picker
+            label="শেষ"
+            value={form.end_time}
+            onChange={val => setForm({ ...form, end_time: val })}
           />
 
           <SelectField
@@ -1686,6 +1834,14 @@ function ListingPage({ kind, user }) {
 
               {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
 
+              {(x.start_time || x.end_time) && (
+                <p>
+                  সময়: {format12HourTime(x.start_time)}
+                  {x.start_time && x.end_time ? " - " : ""}
+                  {format12HourTime(x.end_time)}
+                </p>
+              )}
+
               <p>বেতন: <b>{money(x.salary ?? x.pay)}</b></p>
 
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
@@ -1748,11 +1904,13 @@ function DriverDashboard({ user, profile, refresh, section }) {
   const [newJobs, setNewJobs] = useState([]);
   const [newDuties, setNewDuties] = useState([]);
   const [apps, setApps] = useState([]);
+  const [offersReceived, setOffersReceived] = useState([]);
   const [notices, setNotices] = useState([]);
   const [detailsData, setDetailsData] = useState(null);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
   const [selectedPostModal, setSelectedPostModal] = useState(null);
+  const [selectedNoticeModal, setSelectedNoticeModal] = useState(null);
   const [ownerContacts, setOwnerContacts] = useState({});
 
   const [profileForm, setProfileForm] = useState({
@@ -1825,16 +1983,18 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
   const load = async (preservedRow = null, preservedProfile = null, preservedForm = null) => {
     try {
-      const [jRes, dRes, a, n, dd] = await Promise.all([
+      const [jRes, dRes, a, oRes, n, dd] = await Promise.all([
         supabase.from("jobs").select("*").eq("status", "open").order("created_at", { ascending: false }),
         supabase.from("substitute_duties").select("*").eq("status", "open").order("created_at", { ascending: false }),
         supabase.from("applications").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
+        supabase.from("owner_offers").select("*").eq("driver_id", user.id).order("created_at", { ascending: false }),
         supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
         supabase.from("driver_details").select("*").eq("driver_id", user.id).maybeSingle()
       ]);
 
       const jobList = jRes.data || [];
       const dutyList = dRes.data || [];
+      const offerList = oRes.data || [];
 
       const mergedRow = {
         ...(preservedRow || {}),
@@ -1854,6 +2014,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
 
       setNewJobs(jobList);
       setNewDuties(dutyList);
+      setOffersReceived(offerList);
       applyDetailsRowToState(finalRow, preservedProfile || profile, preservedForm);
 
       const jobMap = new Map(jobList.map(x => [x.id, x]));
@@ -1899,6 +2060,34 @@ function DriverDashboard({ user, profile, refresh, section }) {
   useEffect(() => {
     setCancelEmail(user?.email || "");
     load();
+
+    const channel = supabase
+      .channel(`driver-live-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        payload => {
+          if (payload.eventType === "INSERT" && payload.new) {
+            triggerScreenNotification(payload.new.title, payload.new.message);
+          }
+          load();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "owner_offers", filter: `driver_id=eq.${user.id}` },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "applications", filter: `driver_id=eq.${user.id}` },
+        () => load()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [user.id]);
 
   useEffect(() => {
@@ -1907,6 +2096,23 @@ function DriverDashboard({ user, profile, refresh, section }) {
     setCancelStep("email");
     setCancelOtp("");
   }, [section]);
+
+  const handleOfferDecision = async (offerId, status) => {
+    setMsg("");
+    setMsgErr(false);
+    const { error } = await supabase
+      .from("owner_offers")
+      .update({ status })
+      .eq("id", offerId);
+    if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
+      setMsg(status === "accepted" ? "কাজের অফার গ্রহণ করা হয়েছে।" : "কাজের অফার বাতিল করা হয়েছে।");
+      setMsgErr(false);
+      await load();
+    }
+  };
 
   const toggleProfileSkill = skill => {
     setProfileForm(f => {
@@ -2207,6 +2413,20 @@ function DriverDashboard({ user, profile, refresh, section }) {
     load();
   };
 
+  const openDriverNoticeDetails = n => {
+    const matchedOffer = offersReceived.find(o => o.id === n.related_id);
+    const matchedApp = apps.find(a => a.id === n.related_id);
+    const matchedJob = newJobs.find(j => j.id === n.related_id);
+    const matchedDuty = newDuties.find(d => d.id === n.related_id);
+
+    setSelectedNoticeModal({
+      notice: n,
+      offer: matchedOffer || null,
+      app: matchedApp || null,
+      post: matchedJob || matchedDuty || null
+    });
+  };
+
   const skillsText = parseMatchedOptions(detailsData?.skills, SKILL_OPTIONS).join(", ");
 
   const hasSavedId = !!(
@@ -2235,8 +2455,8 @@ function DriverDashboard({ user, profile, refresh, section }) {
             </div>
 
             <div onClick={() => setSubView("apps")} style={{ ...cardStyle, cursor: "pointer" }}>
-              <h3 style={{ margin: 0, color: C.navy }}>আমার আবেদন</h3>
-              <p style={{ margin: 0, color: C.muted }}>আপনার করা আবেদন দেখুন ({apps.length})</p>
+              <h3 style={{ margin: 0, color: C.navy }}>আমার আবেদন ও অফার</h3>
+              <p style={{ margin: 0, color: C.muted }}>আবেদন ({apps.length}) · অফার ({offersReceived.length})</p>
             </div>
 
             <div onClick={() => setSubView("notices")} style={{ ...cardStyle, cursor: "pointer" }}>
@@ -2276,6 +2496,9 @@ function DriverDashboard({ user, profile, refresh, section }) {
                     <p><MapPin size={14} /> {x.location || x.start_location || "ঠিকানা উল্লেখ নেই"}</p>
                     {x.destination && <p>গন্তব্য: {x.destination}</p>}
                     {x.duty_date && <p>তারিখ: {x.duty_date}</p>}
+                    {(x.start_time || x.end_time) && (
+                      <p>সময়: {format12HourTime(x.start_time)} {x.start_time && x.end_time ? "-" : ""} {format12HourTime(x.end_time)}</p>
+                    )}
                     <p>পারিশ্রমিক: <b>{money(x.pay)}</b></p>
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
                       <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
@@ -2289,7 +2512,29 @@ function DriverDashboard({ user, profile, refresh, section }) {
         )}
 
         {subView === "apps" && (
-          <Panel title="আমার আবেদন" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+          <Panel title="আমার আবেদন ও কাজের অফার" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
+            <h3>মালিকের পাঠানো কাজের অফার</h3>
+            {offersReceived.length ? offersReceived.map(o => (
+              <div key={o.id} style={listRow}>
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <b>{o.title || "কাজের অফার"}</b>
+                  <p style={{ margin: "4px 0" }}>
+                    {o.vehicle_type ? `${o.vehicle_type} · ` : ""}
+                    {o.location ? `${o.location} · ` : ""}
+                    বেতন: <b>{money(o.proposed_pay)}</b> · অবস্থা: <b>{o.status}</b>
+                  </p>
+                  {o.details && <small style={{ color: C.muted }}>{o.details}</small>}
+                </div>
+                <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+                  {o.status === "pending" && <>
+                    <Btn tone="green" onClick={() => handleOfferDecision(o.id, "accepted")}>গ্রহণ করুন</Btn>
+                    <Btn tone="red" onClick={() => handleOfferDecision(o.id, "rejected")}>বাতিল করুন</Btn>
+                  </>}
+                </div>
+              </div>
+            )) : <p style={{ color: C.muted }}>কোনো কাজের অফার আসেনি।</p>}
+
+            <h3 style={{ marginTop: 18 }}>আমার করা আবেদন</h3>
             {apps.length ? apps.map(a => {
               const ownerContact = a.status === "accepted" ? ownerContacts[a.id] : null;
               return <div key={a.id} style={listRow}>
@@ -2344,7 +2589,11 @@ function DriverDashboard({ user, profile, refresh, section }) {
         {subView === "notices" && (
           <Panel title="নোটিফিকেশন" right={<Btn tone="light" onClick={() => setSubView(null)}>সব অপশন</Btn>}>
             {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
-              <div><b>{n.title}</b><p>{n.message}</p></div>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <b>{n.title}</b>
+                <p style={{ margin: "4px 0 0" }}>{n.message}</p>
+              </div>
+              <Btn tone="light" onClick={() => openDriverNoticeDetails(n)}>বিস্তারিত</Btn>
             </div>) : "নতুন নোটিফিকেশন নেই।"}
           </Panel>
         )}
@@ -2670,6 +2919,42 @@ function DriverDashboard({ user, profile, refresh, section }) {
     >
       {selectedPostModal && <PostDetailsBody item={selectedPostModal.item} kind={selectedPostModal.kind} />}
     </DetailsModal>
+
+    <DetailsModal
+      isOpen={!!selectedNoticeModal}
+      title={selectedNoticeModal?.notice?.title || "নোটিফিকেশন বিস্তারিত"}
+      onClose={() => setSelectedNoticeModal(null)}
+    >
+      {selectedNoticeModal && <>
+        <p style={{ margin: 0 }}><b>বার্তা:</b> {selectedNoticeModal.notice?.message || "নেই"}</p>
+        {selectedNoticeModal.notice?.created_at && (
+          <p style={{ margin: 0 }}><b>সময়:</b> {new Date(selectedNoticeModal.notice.created_at).toLocaleString("bn-BD")}</p>
+        )}
+        {selectedNoticeModal.offer && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>কাজের অফার:</b> {selectedNoticeModal.offer.title}</p>
+            <p style={{ margin: "0 0 4px" }}><b>গাড়ির ধরন:</b> {selectedNoticeModal.offer.vehicle_type || "নেই"}</p>
+            <p style={{ margin: "0 0 4px" }}><b>কর্মস্থল:</b> {selectedNoticeModal.offer.location || "নেই"}</p>
+            <p style={{ margin: "0 0 4px" }}><b>প্রস্তাবিত বেতন:</b> {money(selectedNoticeModal.offer.proposed_pay)}</p>
+            <p style={{ margin: 0 }}><b>অবস্থা:</b> {selectedNoticeModal.offer.status}</p>
+            {selectedNoticeModal.offer.details && <p style={{ margin: "6px 0 0" }}><b>বিস্তারিত:</b> {selectedNoticeModal.offer.details}</p>}
+          </div>
+        )}
+        {selectedNoticeModal.app && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>আবেদনের ধরন:</b> {selectedNoticeModal.app.listing_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"}</p>
+            <p style={{ margin: 0 }}><b>আবেদনের অবস্থা:</b> {selectedNoticeModal.app.status}</p>
+          </div>
+        )}
+        {selectedNoticeModal.post && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>পোস্ট:</b> {selectedNoticeModal.post.title || selectedNoticeModal.post.vehicle_type}</p>
+            <p style={{ margin: "0 0 4px" }}><b>এলাকা/কর্মস্থল:</b> {selectedNoticeModal.post.location || selectedNoticeModal.post.start_location || "নেই"}</p>
+            <p style={{ margin: 0 }}><b>বেতন/পারিশ্রমিক:</b> {money(selectedNoticeModal.post.salary ?? selectedNoticeModal.post.pay)}</p>
+          </div>
+        )}
+      </>}
+    </DetailsModal>
   </div>;
 }
 
@@ -2688,6 +2973,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const [editing, setEditing] = useState(null);
   const [privateInfo, setPrivateInfo] = useState({});
   const [selectedApplicantDetails, setSelectedApplicantDetails] = useState(null);
+  const [selectedNoticeModal, setSelectedNoticeModal] = useState(null);
 
   const [job, setJob] = useState({
     title: "ড্রাইভার",
@@ -2795,6 +3081,34 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     setCancelEmail(user?.email || "");
     syncOwnerForm(profile);
     load();
+
+    const channel = supabase
+      .channel(`owner-live-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
+        payload => {
+          if (payload.eventType === "INSERT" && payload.new) {
+            triggerScreenNotification(payload.new.title, payload.new.message);
+          }
+          load();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "applications" },
+        () => load()
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "owner_offers", filter: `owner_id=eq.${user.id}` },
+        () => load()
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [user.id]);
 
   useEffect(() => {
@@ -2974,8 +3288,8 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
           vehicle_type: job.vehicle_type || "কার",
           location: job.location,
           salary: job.salary ? Number(job.salary) : null,
-          morning_duty_time: job.morning_duty_time ? job.morning_duty_time.trim() : null,
-          night_duty_time: job.night_duty_time ? job.night_duty_time.trim() : null,
+          morning_duty_time: job.morning_duty_time ? format12HourTime(job.morning_duty_time.trim()) : null,
+          night_duty_time: job.night_duty_time ? format12HourTime(job.night_duty_time.trim()) : null,
           meal_option: job.meal_option || "দুপুর লাঞ্চ",
           description: job.description || null,
           owner_id: user.id,
@@ -2985,6 +3299,8 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
           ...duty,
           vehicle_type: duty.vehicle_type || "কার",
           destination: duty.destination || "চট্টগ্রাম সিটি",
+          start_time: duty.start_time ? format12HourTime(duty.start_time) : null,
+          end_time: duty.end_time ? format12HourTime(duty.end_time) : null,
           owner_id: user.id,
           pay: duty.pay ? Number(duty.pay) : null,
           duration_hours: duty.duration_hours !== "" && duty.duration_hours !== null ? Number(duty.duration_hours) : null,
@@ -3107,6 +3423,22 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     });
   };
 
+  const openOwnerNoticeDetails = n => {
+    const matchedApp = apps.find(a => a.id === n.related_id);
+    const matchedOffer = offers.find(o => o.id === n.related_id);
+    const matchedJob = jobs.find(j => j.id === n.related_id);
+    const matchedDuty = duties.find(d => d.id === n.related_id);
+    const applicantDriver = matchedApp ? driverById(matchedApp.driver_id) : (matchedOffer ? driverById(matchedOffer.driver_id) : null);
+
+    setSelectedNoticeModal({
+      notice: n,
+      app: matchedApp || null,
+      offer: matchedOffer || null,
+      post: matchedJob || matchedDuty || null,
+      driver: applicantDriver || null
+    });
+  };
+
   const driverById = id => drivers.find(d => d.driver_id === id);
 
   const startEdit = (type, item) => {
@@ -3148,17 +3480,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     ["applications", "ড্রাইভারের আবেদন"],
     ["offers", "ড্রাইভারকে পাঠানো আবেদন"]
   ];
-
-  const inlineTimeInputStyle = {
-    padding: "9px 10px",
-    border: `1px solid ${C.border}`,
-    borderRadius: 8,
-    font: "inherit",
-    minWidth: 110,
-    flex: "1 1 120px",
-    boxSizing: "border-box",
-    background: "#fff"
-  };
 
   return <div>
     <Notice text={msg} error={msgErr} />
@@ -3202,9 +3523,9 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
               <p>{x.vehicle_type ? `${x.vehicle_type} · ` : ""}{x.location} · {money(x.salary)}</p>
               {(x.morning_duty_time || x.night_duty_time || x.meal_option) && (
                 <small style={{ color: C.muted }}>
-                  {x.morning_duty_time ? `সকাল - ${x.morning_duty_time}` : ""}
+                  {x.morning_duty_time ? `সকাল - ${format12HourTime(x.morning_duty_time)}` : ""}
                   {x.morning_duty_time && x.night_duty_time ? " | " : ""}
-                  {x.night_duty_time ? `রাত - ${x.night_duty_time}` : ""}
+                  {x.night_duty_time ? `রাত - ${format12HourTime(x.night_duty_time)}` : ""}
                   {(x.morning_duty_time || x.night_duty_time) && x.meal_option ? " | " : ""}
                   {x.meal_option ? `খাবার: ${x.meal_option}` : ""}
                 </small>
@@ -3225,6 +3546,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
                 {x.destination ? ` · গন্তব্য: ${x.destination}` : ""}
                 {x.duration_hours ? ` · ${x.duration_hours} ঘণ্টা` : ""}
                 {x.duty_date ? ` · ${x.duty_date}` : ""}
+                {(x.start_time || x.end_time) ? ` · ${format12HourTime(x.start_time)}${x.start_time && x.end_time ? " - " : ""}${format12HourTime(x.end_time)}` : ""}
                 {` · ${money(x.pay)}`}
               </p>
             </div>
@@ -3265,39 +3587,20 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
               onChange={e => setJob({ ...job, salary: e.target.value })}
             />
 
-            <div style={{ gridColumn: "1/-1", display: "grid", gap: 6 }}>
+            <div style={{ gridColumn: "1/-1", display: "grid", gap: 10 }}>
               <span style={{ fontSize: 14, fontWeight: 600, color: C.navy }}>ডিউটি</span>
-              <div style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 24,
-                flexWrap: "wrap",
-                padding: "10px 12px",
-                border: `1px solid ${C.border}`,
-                borderRadius: 9,
-                background: "#fff"
-              }}>
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: C.navy, flex: "1 1 220px" }}>
-                  <span>সকাল -</span>
-                  <input
-                    type="text"
-                    value={job.morning_duty_time || ""}
-                    onChange={e => setJob({ ...job, morning_duty_time: e.target.value })}
-                    placeholder="যেমন: ৮:০০ AM - ১:০০ PM"
-                    style={inlineTimeInputStyle}
-                  />
-                </label>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 12 }}>
+                <Clock12Picker
+                  label="সকাল - ডিউটি সময়"
+                  value={job.morning_duty_time || ""}
+                  onChange={val => setJob({ ...job, morning_duty_time: val })}
+                />
 
-                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600, color: C.navy, flex: "1 1 220px" }}>
-                  <span>রাত -</span>
-                  <input
-                    type="text"
-                    value={job.night_duty_time || ""}
-                    onChange={e => setJob({ ...job, night_duty_time: e.target.value })}
-                    placeholder="যেমন: ৮:০০ PM - ১১:০০ PM"
-                    style={inlineTimeInputStyle}
-                  />
-                </label>
+                <Clock12Picker
+                  label="রাত - ডিউটি সময়"
+                  value={job.night_duty_time || ""}
+                  onChange={val => setJob({ ...job, night_duty_time: val })}
+                />
               </div>
             </div>
 
@@ -3358,18 +3661,16 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
               onChange={e => setDuty({ ...duty, duty_date: e.target.value })}
             />
 
-            <Field
+            <Clock12Picker
               label="শুরু"
-              type="time"
               value={duty.start_time || ""}
-              onChange={e => setDuty({ ...duty, start_time: e.target.value })}
+              onChange={val => setDuty({ ...duty, start_time: val })}
             />
 
-            <Field
+            <Clock12Picker
               label="শেষ"
-              type="time"
               value={duty.end_time || ""}
-              onChange={e => setDuty({ ...duty, end_time: e.target.value })}
+              onChange={val => setDuty({ ...duty, end_time: val })}
             />
 
             <SelectField
@@ -3460,16 +3761,19 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         </Panel>}
 
         {tab === "offers" && <Panel title="ড্রাইভারকে পাঠানো আবেদন">
-          {offers.length ? offers.map(o => <div key={o.id} style={listRow}>
-            <div>
-              <b>{o.title}</b>
-              <p>অবস্থা: {o.status} · বেতন: {money(o.proposed_pay)}</p>
-              {o.status === "accepted" && <>
-                <Btn tone="light" onClick={() => reveal(o.driver_id)}>ড্রাইভারের ব্যক্তিগত তথ্য দেখুন</Btn>
-                {privateInfo[o.driver_id] && <PrivateInfo info={privateInfo[o.driver_id]} />}
-              </>}
-            </div>
-          </div>) : "কোনো আবেদন পাঠানো হয়নি।"}
+          {offers.length ? offers.map(o => {
+            const d = driverById(o.driver_id);
+            return <div key={o.id} style={listRow}>
+              <div>
+                <b>{o.title}</b>
+                <p>ড্রাইভার: {d?.full_name || "ড্রাইভার"} · অবস্থা: {o.status} · বেতন: {money(o.proposed_pay)}</p>
+                {o.status === "accepted" && <>
+                  <Btn tone="light" onClick={() => reveal(o.driver_id)}>ড্রাইভারের ব্যক্তিগত তথ্য দেখুন</Btn>
+                  {privateInfo[o.driver_id] && <PrivateInfo info={privateInfo[o.driver_id]} />}
+                </>}
+              </div>
+            </div>;
+          }) : "কোনো আবেদন পাঠানো হয়নি।"}
         </Panel>}
       </>
     )}
@@ -3614,7 +3918,11 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
         <h1>নোটিফিকেশন</h1>
         <Panel title="নোটিফিকেশন">
           {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
-            <div><b>{n.title}</b><p>{n.message}</p></div>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <b>{n.title}</b>
+              <p style={{ margin: "4px 0 0" }}>{n.message}</p>
+            </div>
+            <Btn tone="light" onClick={() => openOwnerNoticeDetails(n)}>বিস্তারিত</Btn>
           </div>) : "নতুন নোটিফিকেশন নেই।"}
         </Panel>
       </>
@@ -3677,6 +3985,40 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
             <p style={{ margin: 0 }}><b>লাইসেন্স:</b> {selectedApplicantDetails.priv.license_number} ({selectedApplicantDetails.priv.license_type || ""})</p>
           )}
         </>}
+      </>}
+    </DetailsModal>
+
+    <DetailsModal
+      isOpen={!!selectedNoticeModal}
+      title={selectedNoticeModal?.notice?.title || "নোটিফিকেশন বিস্তারিত"}
+      onClose={() => setSelectedNoticeModal(null)}
+    >
+      {selectedNoticeModal && <>
+        <p style={{ margin: 0 }}><b>বার্তা:</b> {selectedNoticeModal.notice?.message || "নেই"}</p>
+        {selectedNoticeModal.notice?.created_at && (
+          <p style={{ margin: 0 }}><b>সময়:</b> {new Date(selectedNoticeModal.notice.created_at).toLocaleString("bn-BD")}</p>
+        )}
+        {selectedNoticeModal.driver && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>ড্রাইভার:</b> {selectedNoticeModal.driver.full_name || "নেই"}</p>
+            <p style={{ margin: "0 0 4px" }}><b>অভিজ্ঞতা:</b> {selectedNoticeModal.driver.experience_years || 0} বছর</p>
+            <p style={{ margin: "0 0 4px" }}><b>দক্ষতা:</b> {selectedNoticeModal.driver.skills || "নেই"}</p>
+            <p style={{ margin: 0 }}><b>ঠিকানা:</b> {selectedNoticeModal.driver.address || "নেই"}</p>
+          </div>
+        )}
+        {selectedNoticeModal.post && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>পোস্ট:</b> {selectedNoticeModal.post.title || selectedNoticeModal.post.vehicle_type}</p>
+            <p style={{ margin: "0 0 4px" }}><b>এলাকা/কর্মস্থল:</b> {selectedNoticeModal.post.location || selectedNoticeModal.post.start_location || "নেই"}</p>
+            <p style={{ margin: 0 }}><b>বেতন/পারিশ্রমিক:</b> {money(selectedNoticeModal.post.salary ?? selectedNoticeModal.post.pay)}</p>
+          </div>
+        )}
+        {selectedNoticeModal.offer && (
+          <div style={{ background: C.bg, padding: 10, borderRadius: 9 }}>
+            <p style={{ margin: "0 0 4px" }}><b>অফার:</b> {selectedNoticeModal.offer.title}</p>
+            <p style={{ margin: 0 }}><b>অবস্থা:</b> {selectedNoticeModal.offer.status}</p>
+          </div>
+        )}
       </>}
     </DetailsModal>
   </div>;
@@ -3805,7 +4147,6 @@ function App() {
     <Header
       user={user}
       role={profile?.role}
-      signOut={signOut}
       driverSection={driverSection}
       setDriverSection={setDriverSection}
       ownerSection={ownerSection}
@@ -3836,11 +4177,11 @@ function App() {
       background: darkMode ? "#0B192C" : C.bg
     }}>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<Home user={user} />} />
         <Route path="/drivers" element={<DriverSearch />} />
         <Route path="/jobs" element={<ListingPage kind="jobs" user={user} />} />
         <Route path="/duties" element={<ListingPage kind="duties" user={user} />} />
-        <Route path="/guest-job" element={<GuestJobPost />} />
+        <Route path="/guest-job" element={<GuestJobPost user={user} />} />
         <Route path="/login" element={<Auth mode="login" refresh={refresh} />} />
         <Route path="/register" element={<Auth mode="register" refresh={refresh} />} />
         <Route path="/reset-password" element={<ResetPassword />} />
@@ -3856,7 +4197,7 @@ function App() {
               />
             : <Auth mode="login" refresh={refresh} />
         } />
-        <Route path="*" element={<Home />} />
+        <Route path="*" element={<Home user={user} />} />
       </Routes>
     </main>
 

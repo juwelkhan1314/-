@@ -44,6 +44,29 @@ async function ensureServiceWorkerReady() {
 }
 
 /* ============================================================================
+   [PUSH-1B] সরাসরি Edge Function (`send-push`) কল করার হেল্পার
+   ============================================================================ */
+async function invokeSendPush(payload) {
+  try {
+    if (!isSupabaseConfigured || !payload) return;
+    const { data, error } = await supabase.functions.invoke("send-push", {
+      body: payload,
+    });
+    if (error) {
+      // Fallback direct fetch if invoke has transient issue
+      await fetch(SEND_PUSH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    }
+    return data;
+  } catch (err) {
+    console.warn("send-push invoke skipped/failed:", err);
+  }
+}
+
+/* ============================================================================
    [PUSH-2] পুশ সাবস্ক্রিপশন নিয়ে Supabase `push_subscriptions`-এ সেভ করার ফাংশন
    ============================================================================ */
 async function subscribeUserToPush(userId, options = {}) {
@@ -107,7 +130,7 @@ async function subscribeUserToPush(userId, options = {}) {
       return false;
     }
 
-        const { error } = await supabase.rpc("save_push_subscription", {
+    const { error } = await supabase.rpc("save_push_subscription", {
       p_endpoint: endpoint,
       p_p256dh: p256dh,
       p_auth: auth,
@@ -1134,7 +1157,7 @@ function Home({ user }) {
         }}>
           <span style={{
             width: 92, height: 92, borderRadius: "50%", background: "#D9EEFF",
-            display: "grid", placeItems: "center", color: "#0755A0"
+            display: "grid", placeItems:center", color: "#0755A0"
           }}>{a.icon}</span>
           <b style={{ fontSize: 21, lineHeight: 1.35 }}>{a.title}</b>
           <span style={{ fontSize: 16, color: "#25384E", lineHeight: 1.5 }}>{a.desc}</span>
@@ -2020,14 +2043,16 @@ function ListingPage({ kind, user }) {
       return;
     }
 
+    const appPayload = {
+      listing_type: listingType,
+      listing_id: item.id,
+      driver_id: user.id,
+      message: ""
+    };
+
     const { error } = await supabase
       .from("applications")
-      .insert({
-        listing_type: listingType,
-        listing_id: item.id,
-        driver_id: user.id,
-        message: ""
-      });
+      .insert(appPayload);
 
     if (error?.code === "23505") {
       setMsg("আপনি ইতিমধ্যে এই চাকরিতে আবেদন করেছেন।");
@@ -2036,6 +2061,13 @@ function ListingPage({ kind, user }) {
       setMsg(error.message);
       setMsgErr(true);
     } else {
+      invokeSendPush({
+        event: "new_application",
+        target_user_id: item.owner_id,
+        title: "নতুন আবেদন এসেছে",
+        message: `${item.title || item.vehicle_type || "পোস্ট"}-এ একটি নতুন আবেদন জমা পড়েছে।`,
+        record: { ...appPayload, owner_id: item.owner_id }
+      });
       setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
       setMsgErr(false);
     }
@@ -2327,14 +2359,23 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
   const handleOfferDecision = async (offerId, status) => {
     setMsg("");
     setMsgErr(false);
-    const { error } = await supabase
+    const { data: updatedOffer, error } = await supabase
       .from("owner_offers")
       .update({ status })
-      .eq("id", offerId);
+      .eq("id", offerId)
+      .select()
+      .maybeSingle();
     if (error) {
       setMsg(error.message);
       setMsgErr(true);
     } else {
+      invokeSendPush({
+        event: "offer_decision",
+        target_user_id: updatedOffer?.owner_id,
+        title: status === "accepted" ? "অফার গ্রহণ করা হয়েছে" : "অফার বাতিল করা হয়েছে",
+        message: `${updatedOffer?.title || "কাজের অফার"} ${status === "accepted" ? "গ্রহণ" : "বাতিল"} করা হয়েছে।`,
+        record: updatedOffer || { id: offerId, status }
+      });
       setMsg(status === "accepted" ? "কাজের অফার গ্রহণ করা হয়েছে।" : "কাজের অফার বাতিল করা হয়েছে।");
       setMsgErr(false);
       await load();
@@ -2602,12 +2643,16 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
   const applyPost = async (listingType, id) => {
     setMsg("");
     setMsgErr(false);
-    const { error } = await supabase.from("applications").insert({
+    const matchedPost = listingType === "job"
+      ? newJobs.find(x => x.id === id)
+      : newDuties.find(x => x.id === id);
+    const appPayload = {
       listing_type: listingType,
       listing_id: id,
       driver_id: user.id,
       message: ""
-    });
+    };
+    const { error } = await supabase.from("applications").insert(appPayload);
     if (error?.code === "23505") {
       setMsg("আপনি ইতিমধ্যে এই পোস্টে আবেদন করেছেন।");
       setMsgErr(true);
@@ -2615,6 +2660,13 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
       setMsg(error.message);
       setMsgErr(true);
     } else {
+      invokeSendPush({
+        event: "new_application",
+        target_user_id: matchedPost?.owner_id,
+        title: "নতুন আবেদন এসেছে",
+        message: `${matchedPost?.title || matchedPost?.vehicle_type || "পোস্ট"}-এ একটি নতুন আবেদন জমা পড়েছে।`,
+        record: { ...appPayload, owner_id: matchedPost?.owner_id }
+      });
       setMsg("আবেদন সফলভাবে পাঠানো হয়েছে।");
       setMsgErr(false);
       load();
@@ -3548,6 +3600,16 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
       setMsg(result.error.message);
       setMsgErr(true);
     } else {
+      if (!editing) {
+        invokeSendPush({
+          event: type === "jobs" ? "new_job_post" : "new_duty_post",
+          title: type === "jobs" ? "নতুন চাকরির পোস্ট" : "নতুন বদলি ডিউটি",
+          message: type === "jobs"
+            ? `${values.title} (${values.location}) — নতুন চাকরি পোস্ট হয়েছে।`
+            : `${values.vehicle_type} (${values.location}) — নতুন বদলি ডিউটি পোস্ট হয়েছে।`,
+          record: values
+        });
+      }
       setMsg("পোস্ট সংরক্ষণ হয়েছে।");
       setMsgErr(false);
       setEditing(null);
@@ -3591,14 +3653,22 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
 
   const sendOffer = async e => {
     e.preventDefault();
-    const { error } = await supabase.from("owner_offers").insert({
+    const offerPayload = {
       ...offer, owner_id: user.id,
       proposed_pay: offer.proposed_pay ? Number(offer.proposed_pay) : null,
       start_at: offer.start_at || null, status: "pending"
-    });
+    };
+    const { error } = await supabase.from("owner_offers").insert(offerPayload);
     setMsg(error ? error.message : "আবেদন পাঠানো হয়েছে।");
     setMsgErr(!!error);
     if (!error) {
+      invokeSendPush({
+        event: "new_owner_offer",
+        target_user_id: offerPayload.driver_id,
+        title: "নতুন কাজের অফার এসেছে",
+        message: `${offerPayload.title || "কাজের অফার"} (${offerPayload.location || "চট্টগ্রাম"}) — অফার পাঠানো হয়েছে।`,
+        record: offerPayload
+      });
       setOffer({
         driver_id: "", title: "", vehicle_type: "কার",
         work_type: "daily", location: "", proposed_pay: "", details: "", start_at: ""
@@ -3608,10 +3678,24 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
   };
 
   const setAppStatus = async (id, status) => {
-    const { error } = await supabase.from("applications").update({ status }).eq("id", id);
+    const { data: updatedApp, error } = await supabase
+      .from("applications")
+      .update({ status })
+      .eq("id", id)
+      .select()
+      .maybeSingle();
     setMsg(error ? error.message : "আবেদনের অবস্থা আপডেট হয়েছে।");
     setMsgErr(!!error);
-    load();
+    if (!error) {
+      invokeSendPush({
+        event: "application_status_updated",
+        target_user_id: updatedApp?.driver_id,
+        title: status === "accepted" ? "আপনার আবেদন গ্রহণ করা হয়েছে" : "আবেদনের অবস্থা আপডেট হয়েছে",
+        message: `আপনার আবেদনটির অবস্থা এখন: ${status}`,
+        record: updatedApp || { id, status }
+      });
+      load();
+    }
   };
 
   const reveal = async driverId => {

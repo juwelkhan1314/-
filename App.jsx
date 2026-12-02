@@ -121,8 +121,8 @@ function Notice({ text, error }) {
   }}>{text}</div>;
 }
 
-function DetailsModal({ title, onClose, children }) {
-  if (!children) return null;
+function DetailsModal({ title, isOpen = true, onClose, children }) {
+  if (!isOpen || !children) return null;
   return <div style={{
     position: "fixed", inset: 0, background: "#061d3880",
     zIndex: 50, display: "grid", placeItems: "center", padding: 16
@@ -273,10 +273,15 @@ function SideDrawer({
   driverSection, setDriverSection,
   ownerSection, setOwnerSection,
   language, setLanguage,
-  darkMode, setDarkMode,
-  onOpenHelp
+  darkMode, setDarkMode
 }) {
   const navigate = useNavigate();
+  const [showHelpInfo, setShowHelpInfo] = useState(false);
+
+  useEffect(() => {
+    if (!open) setShowHelpInfo(false);
+  }, [open]);
+
   if (!open) return null;
 
   const currentRole = role || user?.user_metadata?.role || "driver";
@@ -410,11 +415,20 @@ function SideDrawer({
         background: subCardBg, border: `1px solid ${borderCol}`,
         borderRadius: 12, padding: 12, display: "grid", gap: 8
       }}>
-        <button type="button" onClick={() => { onOpenHelp(); onClose(); }} style={{
+        <button type="button" onClick={() => setShowHelpInfo(v => !v)} style={{
           ...menuItemBtn, background: drawerBg, padding: "8px 10px"
         }}>
           <HelpCircle size={16} /> {language === "en" ? "Help & About" : "হেল্প ও আমাদের সম্পর্কে"}
         </button>
+
+        {showHelpInfo && (
+          <div style={{
+            background: drawerBg, border: `1px solid ${borderCol}`,
+            borderRadius: 9, padding: 10, fontSize: 12, lineHeight: 1.55
+          }}>
+            চট্টগ্রাম জেলার চালক ও গাড়ির মালিকদের জন্য তৈরি নির্ভরযোগ্য প্ল্যাটফর্ম।
+          </div>
+        )}
 
         <a href="mailto:juwelkhan1314@gmail.com" style={{
           ...menuItemBtn, background: drawerBg, padding: "8px 10px", fontSize: 12
@@ -1403,6 +1417,7 @@ function ListingPage({ kind, user }) {
       }
 
       <DetailsModal
+        isOpen={!!selectedPost}
         title={selectedPost ? (selectedPost.title || `${selectedPost.vehicle_type || "গাড়ি"} ডিউটি`) : "বিস্তারিত"}
         onClose={() => setSelectedPost(null)}
       >
@@ -2364,6 +2379,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
     )}
 
     <DetailsModal
+      isOpen={!!selectedPostModal}
       title={selectedPostModal?.item ? (selectedPostModal.item.title || `${selectedPostModal.item.vehicle_type || "গাড়ি"} ডিউটি`) : "বিস্তারিত"}
       onClose={() => setSelectedPostModal(null)}
     >
@@ -3275,6 +3291,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     )}
 
     <DetailsModal
+      isOpen={!!selectedApplicantDetails}
       title={selectedApplicantDetails?.pub?.full_name || "আবেদনকারী ড্রাইভারের বিস্তারিত"}
       onClose={() => setSelectedApplicantDetails(null)}
     >
@@ -3348,7 +3365,6 @@ function App() {
   const [driverSection, setDriverSection] = useState("dashboard");
   const [ownerSection, setOwnerSection] = useState("dashboard");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
   const [language, setLanguage] = useState("bn");
   const [darkMode, setDarkMode] = useState(false);
 
@@ -3454,30 +3470,7 @@ function App() {
       setLanguage={setLanguage}
       darkMode={darkMode}
       setDarkMode={setDarkMode}
-      onOpenHelp={() => setHelpOpen(true)}
     />
-
-    <DetailsModal
-      title="হেল্প ও আমাদের সম্পর্কে"
-      onClose={() => setHelpOpen(false)}
-    >
-      <p style={{ margin: 0 }}>
-        <b>Chattogram Driver Bazar BD</b> চট্টগ্রাম জেলার চালক ও গাড়ির মালিকদের জন্য তৈরি একটি নির্ভরযোগ্য প্ল্যাটফর্ম।
-      </p>
-      <p style={{ margin: 0 }}>
-        <b>হেল্প ইমেইল:</b>{" "}
-        <a href="mailto:juwelkhan1314@gmail.com">juwelkhan1314@gmail.com</a>
-      </p>
-      <p style={{ margin: 0 }}>
-        <b>হোয়াটসঅ্যাপ:</b>{" "}
-        <a href="https://wa.me/8801624865301" target="_blank" rel="noreferrer">
-          01624865301
-        </a>
-      </p>
-      <p style={{ margin: 0, color: C.muted }}>
-        ওয়েবসাইট সংক্রান্ত যেকোনো সহায়তা বা পরামর্শের জন্য সরাসরি মেইল বা হোয়াটসঅ্যাপে যোগাযোগ করতে পারেন।
-      </p>
-    </DetailsModal>
 
     <main className="app-main" style={{
       flex: "1 0 auto",

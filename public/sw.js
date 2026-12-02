@@ -1,53 +1,43 @@
-self.addEventListener("push", (event) => {
-  let payload = {
+self.addEventListener("push", event => {
+  let data = {
     title: "Chattogram Driver Bazar BD",
-    body: "আপনার একটি নতুন নোটিফিকেশন এসেছে।",
-    url: "/#/dashboard?section=notifications"
+    body: "নতুন আপডেট এসেছে",
+    url: "/#/dashboard"
   };
 
   if (event.data) {
     try {
       const parsed = event.data.json();
-      payload = {
-        title: parsed.title || payload.title,
-        body: parsed.body || parsed.message || payload.body,
-        url: parsed.url || payload.url
-      };
+      data = { ...data, ...parsed };
     } catch {
-      const text = event.data.text();
-      if (text) payload.body = text;
+      data.body = event.data.text() || data.body;
     }
   }
 
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
+    self.registration.showNotification(data.title, {
+      body: data.body,
       icon: "./cdb-hero.png",
       badge: "./cdb-hero.png",
-      data: { url: payload.url }
+      data: { url: data.url || "/#/dashboard" }
     })
   );
 });
 
-self.addEventListener("notificationclick", (event) => {
+self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const targetUrl = event.notification?.data?.url || "/#/dashboard?section=notifications";
-
+  const targetUrl = event.notification.data?.url || "/#/dashboard";
   event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         if ("focus" in client) {
-          client.focus();
-          if ("navigate" in client) {
-            return client.navigate(targetUrl);
-          }
-          return client;
+          client.navigate(targetUrl);
+          return client.focus();
         }
       }
       if (clients.openWindow) {
         return clients.openWindow(targetUrl);
       }
-      return undefined;
     })
   );
 });

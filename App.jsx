@@ -15,7 +15,7 @@ const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
    [PUSH-1] এখানে আপনার দেওয়া PUBLIC KEY-এর অংশ বসানো আছে।
    আপনি নিজের রাখা "শেষের সামান্য অংশটুকু" ঠিক এর শেষে জুড়ে দেবেন (স্পেস ছাড়া)।
    ============================================================================ */
-const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5";
+const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqNd0";
 
 function urlBase64ToUint8Array(base64String) {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);

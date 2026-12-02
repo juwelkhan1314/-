@@ -5,9 +5,11 @@ import {
   LogOut, Trash2, FileText,
   Phone, CalendarClock, Camera, UserX,
   Home as HomeIcon, LayoutDashboard, User, Bell,
-  Globe, Moon, Sun, HelpCircle, Mail, MessageCircle, X
+  Globe, Moon, Sun, HelpCircle, Mail, MessageCircle, X, ShieldCheck
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
+
+const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
 
 const C = {
   navy: "#082F61", navy2: "#0755A0", pale: "#E8F4FF",
@@ -58,10 +60,19 @@ const DUTY_HOUR_OPTIONS = [
   { value: "12", label: "১২" }
 ];
 
+function isAdminUser(user) {
+  return (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
+}
+
+function isValidBdPhone(phone) {
+  const clean = String(phone || "").replace(/[\s-]/g, "");
+  return /^01[3-9]\d{8}$/.test(clean) || /^\+8801[3-9]\d{8}$/.test(clean) || /^8801[3-9]\d{8}$/.test(clean);
+}
+
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
   return <button type={type} disabled={disabled} onClick={onClick} style={{
     border: tone === "light" ? `1px solid ${C.border}` : 0,
-    background: tone === "red" ? C.red : tone === "light" ? "#fff" : C.navy,
+    background: tone === "red" ? C.red : tone === "light" ? "#fff" : tone === "green" ? C.green : C.navy,
     color: tone === "light" ? C.navy : "#fff",
     borderRadius: 10, padding: "10px 14px", fontWeight: 700,
     cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .55 : 1,
@@ -340,7 +351,6 @@ function SideDrawer({
         }}><X size={18} /></button>
       </div>
 
-      {/* ১. মূল নেভিগেশন */}
       <div style={{ display: "grid", gap: 8 }}>
         <Link to="/" onClick={onClose} style={menuItemBtn}>
           <HomeIcon size={17} /> {language === "en" ? "Home" : "হোম"}
@@ -357,9 +367,14 @@ function SideDrawer({
         <button type="button" onClick={() => goSection("notifications")} style={menuItemBtn}>
           <Bell size={17} /> {language === "en" ? "Notifications" : "নোটিফিকেশন"}
         </button>
+
+        {isAdminUser(user) && (
+          <button type="button" onClick={() => goSection("admin")} style={menuItemBtn}>
+            <ShieldCheck size={17} /> {language === "en" ? "Admin Panel" : "অ্যাডমিন প্যানেল"}
+          </button>
+        )}
       </div>
 
-      {/* ২. সেটিং অপশন (ভাষা ও মোড) */}
       <div style={{
         background: subCardBg, border: `1px solid ${borderCol}`,
         borderRadius: 12, padding: 12, display: "grid", gap: 10
@@ -410,7 +425,6 @@ function SideDrawer({
         </div>
       </div>
 
-      {/* ৩. হেল্প, জিমেইল ও হোয়াটসঅ্যাপ */}
       <div style={{
         background: subCardBg, border: `1px solid ${borderCol}`,
         borderRadius: 12, padding: 12, display: "grid", gap: 8
@@ -450,7 +464,6 @@ function SideDrawer({
         </a>
       </div>
 
-      {/* ৪. লগআউট */}
       {user && (
         <button type="button" onClick={() => { onClose(); signOut(); }} style={{
           ...menuItemBtn, background: C.red, color: "#fff",
@@ -632,6 +645,19 @@ function Header({
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
           >{language === "en" ? "Notifications" : "নোটিফিকেশন"}</Link>
+
+          {isAdminUser(user) && (
+            <Link
+              to="/dashboard"
+              onClick={() => { setOwnerSection("admin"); setOpen(false); }}
+              style={{
+                textDecoration: "none", flexShrink: 0,
+                color: ownerSection === "admin" ? "#fff" : headerText,
+                background: ownerSection === "admin" ? "#0865B8" : "transparent",
+                padding: "8px 12px", borderRadius: 9, fontWeight: 800
+              }}
+            >{language === "en" ? "Admin" : "অ্যাডমিন"}</Link>
+          )}
 
           <button onClick={() => { setOpen(false); signOut(); }} style={{ ...plainBtn, color: headerText, flexShrink: 0 }}>
             <LogOut size={16} /> {language === "en" ? "Logout" : "লগআউট"}
@@ -948,18 +974,12 @@ function Auth({ mode, refresh }) {
     if (loading) return;
 
     if (isRegister) {
-      const cleanPhone = phone.replace(/[\s-]/g, "");
-      const validPhone =
-        /^01[3-9]\d{8}$/.test(cleanPhone) ||
-        /^\+8801[3-9]\d{8}$/.test(cleanPhone) ||
-        /^8801[3-9]\d{8}$/.test(cleanPhone);
-
       if (!name.trim()) {
         setMsg("আপনার নাম লিখুন।");
         setErr(true);
         return;
       }
-      if (!validPhone) {
+      if (!isValidBdPhone(phone)) {
         setMsg("সঠিক বাংলাদেশের মোবাইল নম্বর লিখুন। যেমন: 01XXXXXXXXX");
         setErr(true);
         return;
@@ -1299,12 +1319,277 @@ const authBox = {
 };
 
 function GuestJobPost() {
+  const [postType, setPostType] = useState("job");
+  const [form, setForm] = useState({
+    owner_name: "",
+    owner_phone: "",
+    title: "ড্রাইভার",
+    vehicle_type: "কার",
+    location: "",
+    start_location: "",
+    destination: "চট্টগ্রাম সিটি",
+    duty_date: "",
+    start_time: "",
+    end_time: "",
+    duration_hours: "",
+    salary: "",
+    pay: "",
+    morning_duty_time: "",
+    night_duty_time: "",
+    meal_option: "দুপুর লাঞ্চ",
+    description: ""
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState(false);
+
+  const handleSubmit = async e => {
+    e.preventDefault();
+    setMsg("");
+    setErr(false);
+
+    if (!isSupabaseConfigured) {
+      setMsg("Supabase কনফিগার করা নেই।");
+      setErr(true);
+      return;
+    }
+
+    if (!form.owner_name.trim()) {
+      setMsg("মালিকের নাম লিখুন।");
+      setErr(true);
+      return;
+    }
+
+    if (!isValidBdPhone(form.owner_phone)) {
+      setMsg("সঠিক বাংলাদেশি মোবাইল নম্বর লিখুন (যেমন: 01XXXXXXXXX)।");
+      setErr(true);
+      return;
+    }
+
+    if (!form.location.trim()) {
+      setMsg(postType === "job" ? "কর্মস্থল লিখুন।" : "এলাকা লিখুন।");
+      setErr(true);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const payload = {
+        post_type: postType,
+        owner_name: form.owner_name.trim(),
+        owner_phone: form.owner_phone.trim(),
+        title: postType === "job" ? (form.title || "ড্রাইভার") : null,
+        vehicle_type: form.vehicle_type || "কার",
+        location: form.location.trim(),
+        start_location: postType === "substitute_duty" ? (form.start_location.trim() || null) : null,
+        destination: postType === "substitute_duty" ? (form.destination || "চট্টগ্রাম সিটি") : null,
+        duty_date: postType === "substitute_duty" && form.duty_date ? form.duty_date : null,
+        start_time: postType === "substitute_duty" && form.start_time ? form.start_time : null,
+        end_time: postType === "substitute_duty" && form.end_time ? form.end_time : null,
+        duration_hours: postType === "substitute_duty" && form.duration_hours !== "" ? Number(form.duration_hours) : null,
+        salary: postType === "job" && form.salary !== "" ? Number(form.salary) : null,
+        pay: postType === "substitute_duty" && form.pay !== "" ? Number(form.pay) : null,
+        morning_duty_time: postType === "job" && form.morning_duty_time.trim() ? form.morning_duty_time.trim() : null,
+        night_duty_time: postType === "job" && form.night_duty_time.trim() ? form.night_duty_time.trim() : null,
+        meal_option: postType === "job" ? (form.meal_option || "দুপুর লাঞ্চ") : null,
+        description: form.description.trim() || null,
+        status: "pending"
+      };
+
+      const { error } = await supabase.from("guest_job_posts").insert(payload);
+      if (error) throw error;
+
+      setMsg("আপনার পোস্টটি যাচাইয়ের জন্য জমা হয়েছে। অ্যাডমিন অনুমোদনের পর ওয়েবসাইটে প্রকাশিত হবে।");
+      setErr(false);
+      setForm({
+        owner_name: "",
+        owner_phone: "",
+        title: "ড্রাইভার",
+        vehicle_type: "কার",
+        location: "",
+        start_location: "",
+        destination: "চট্টগ্রাম সিটি",
+        duty_date: "",
+        start_time: "",
+        end_time: "",
+        duration_hours: "",
+        salary: "",
+        pay: "",
+        morning_duty_time: "",
+        night_duty_time: "",
+        meal_option: "দুপুর লাঞ্চ",
+        description: ""
+      });
+    } catch (e) {
+      setMsg(e.message || "পোস্ট জমা দেওয়া যায়নি।");
+      setErr(true);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return <div style={mainStyle}>
     <Panel title="রেজিস্ট্রেশন ছাড়া মালিকের চাকরি পোস্ট">
-      <Notice text="এই সুবিধার জন্য মালিকের নাম ও মোবাইল নম্বর যাচাই এবং অ্যাডমিন অনুমোদনের ব্যবস্থা তৈরি করতে হবে। নিরাপদ যাচাই ব্যবস্থা চালু না হওয়া পর্যন্ত এই ফর্ম থেকে পোস্ট প্রকাশ করা হচ্ছে না।" error />
-      <p style={{ color: C.muted, lineHeight: 1.8 }}>
-        পরবর্তী ধাপে আমরা OTP যাচাই ও অ্যাডমিন অনুমোদনের ডাটাবেস ব্যবস্থা যোগ করে এই ফর্মটি চালু করব।
+      <p style={{ color: C.muted, marginTop: 0, lineHeight: 1.6 }}>
+        মালিকের নাম ও বৈধ মোবাইল নম্বর দিয়ে পোস্ট জমা দিন। অ্যাডমিন অনুমোদনের পর পোস্টটি মূল তালিকায় প্রকাশ করা হবে।
       </p>
+
+      <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          onClick={() => setPostType("job")}
+          style={{
+            padding: "9px 14px", borderRadius: 9, border: `1px solid ${C.border}`,
+            background: postType === "job" ? C.navy : "#fff",
+            color: postType === "job" ? "#fff" : C.navy,
+            fontWeight: 700, cursor: "pointer"
+          }}
+        >স্থায়ী চাকরি পোস্ট</button>
+
+        <button
+          type="button"
+          onClick={() => setPostType("substitute_duty")}
+          style={{
+            padding: "9px 14px", borderRadius: 9, border: `1px solid ${C.border}`,
+            background: postType === "substitute_duty" ? C.navy : "#fff",
+            color: postType === "substitute_duty" ? "#fff" : C.navy,
+            fontWeight: 700, cursor: "pointer"
+          }}
+        >বদলি ডিউটি পোস্ট</button>
+      </div>
+
+      <form onSubmit={handleSubmit} style={formGrid}>
+        <Field
+          label="মালিকের নাম"
+          value={form.owner_name}
+          onChange={e => setForm({ ...form, owner_name: e.target.value })}
+          placeholder="আপনার পূর্ণ নাম"
+          required
+        />
+
+        <Field
+          label="মোবাইল নম্বর"
+          type="tel"
+          value={form.owner_phone}
+          onChange={e => setForm({ ...form, owner_phone: e.target.value })}
+          placeholder="01XXXXXXXXX"
+          required
+        />
+
+        {postType === "job" ? <>
+          <SelectField
+            label="পদের নাম"
+            value={form.title}
+            onChange={e => setForm({ ...form, title: e.target.value })}
+            options={JOB_POSITION_OPTIONS}
+          />
+
+          <SelectField
+            label="গাড়ির ধরন"
+            value={form.vehicle_type}
+            onChange={e => setForm({ ...form, vehicle_type: e.target.value })}
+            options={VEHICLE_TYPE_OPTIONS}
+          />
+
+          <Field
+            label="কর্মস্থল"
+            value={form.location}
+            onChange={e => setForm({ ...form, location: e.target.value })}
+            required
+          />
+
+          <Field
+            label="মাসিক বেতন"
+            type="number"
+            value={form.salary}
+            onChange={e => setForm({ ...form, salary: e.target.value })}
+          />
+
+          <Field
+            label="সকালের ডিউটি সময়"
+            value={form.morning_duty_time}
+            onChange={e => setForm({ ...form, morning_duty_time: e.target.value })}
+            placeholder="যেমন: ৮:০০ AM - ১:০০ PM"
+          />
+
+          <Field
+            label="রাতের ডিউটি সময়"
+            value={form.night_duty_time}
+            onChange={e => setForm({ ...form, night_duty_time: e.target.value })}
+            placeholder="যেমন: ৮:০০ PM - ১১:০০ PM"
+          />
+
+          <SelectField
+            label="খাবার"
+            value={form.meal_option}
+            onChange={e => setForm({ ...form, meal_option: e.target.value })}
+            options={MEAL_OPTIONS}
+          />
+        </> : <>
+          <SelectField
+            label="গাড়ির ধরন"
+            value={form.vehicle_type}
+            onChange={e => setForm({ ...form, vehicle_type: e.target.value })}
+            options={VEHICLE_TYPE_OPTIONS}
+          />
+
+          <Field
+            label="এলাকা"
+            value={form.location}
+            onChange={e => setForm({ ...form, location: e.target.value })}
+            required
+          />
+
+          <Field
+            label="শুরুর স্থান"
+            value={form.start_location}
+            onChange={e => setForm({ ...form, start_location: e.target.value })}
+          />
+
+          <SelectField
+            label="গন্তব্য"
+            value={form.destination}
+            onChange={e => setForm({ ...form, destination: e.target.value })}
+            options={DESTINATION_OPTIONS}
+          />
+
+          <Field
+            label="ডিউটির তারিখ"
+            type="date"
+            value={form.duty_date}
+            onChange={e => setForm({ ...form, duty_date: e.target.value })}
+          />
+
+          <SelectField
+            label="ঘণ্টা"
+            value={form.duration_hours}
+            onChange={e => setForm({ ...form, duration_hours: e.target.value })}
+            options={DUTY_HOUR_OPTIONS}
+          />
+
+          <Field
+            label="মোট পারিশ্রমিক"
+            type="number"
+            value={form.pay}
+            onChange={e => setForm({ ...form, pay: e.target.value })}
+          />
+        </>}
+
+        <Field
+          label="বিস্তারিত বিবরণ"
+          as="textarea"
+          value={form.description}
+          onChange={e => setForm({ ...form, description: e.target.value })}
+        />
+
+        <div style={{ gridColumn: "1/-1" }}>
+          <Btn type="submit" disabled={submitting}>
+            {submitting ? "জমা দেওয়া হচ্ছে..." : "পোস্ট জমা দিন"}
+          </Btn>
+        </div>
+      </form>
+
+      <Notice text={msg} error={err} />
     </Panel>
   </div>;
 }
@@ -2396,6 +2681,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   const [apps, setApps] = useState([]);
   const [offers, setOffers] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [guestPosts, setGuestPosts] = useState([]);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
   const [tab, setTab] = useState("drivers");
@@ -2457,35 +2743,51 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
   };
 
   const load = async () => {
-    const [j, d, p, o, n] = await Promise.all([
+    const [j, d, p, o, n, allAp] = await Promise.all([
       supabase.from("jobs").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
       supabase.from("substitute_duties").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
       supabase.rpc("get_public_driver_profiles"),
       supabase.from("owner_offers").select("*").eq("owner_id", user.id).order("created_at", { ascending: false }),
-      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false })
+      supabase.from("notifications").select("*").eq("user_id", user.id).order("created_at", { ascending: false }),
+      supabase.from("applications").select("*").order("created_at", { ascending: false })
     ]);
 
     const jobList = j.data || [];
     const dutyList = d.data || [];
+    const ownerApps = (allAp.data || []).filter(
+      item =>
+        (item.listing_type === "job" && jobList.some(x => x.id === item.listing_id)) ||
+        (item.listing_type === "substitute_duty" && dutyList.some(x => x.id === item.listing_id))
+    );
+
+    const activePostIds = new Set([
+      ...jobList.filter(x => x.status === "open").map(x => x.id),
+      ...dutyList.filter(x => x.status === "open").map(x => x.id)
+    ]);
+    const activeAppIds = new Set(
+      ownerApps.filter(a => a.status === "pending").map(a => a.id)
+    );
+
+    const filteredNotices = (n.data || []).filter(item => {
+      if (!item.related_id) return true;
+      return activePostIds.has(item.related_id) || activeAppIds.has(item.related_id);
+    });
 
     setJobs(jobList);
     setDuties(dutyList);
     setDrivers(dedupeDrivers(p.data));
     setOffers(o.data || []);
-    setNotices(n.data || []);
+    setNotices(filteredNotices);
+    setApps(ownerApps);
 
-    const ids = [
-      ...jobList.map(x => ({ id: x.id, type: "job" })),
-      ...dutyList.map(x => ({ id: x.id, type: "substitute_duty" }))
-    ];
-
-    if (ids.length) {
-      const clauses = ids.map(x => `and(listing_type.eq.${x.type},listing_id.eq.${x.id})`).join(",");
-      const { data: ap } = await supabase.from("applications").select("*")
-        .or(clauses).order("created_at", { ascending: false });
-      setApps(ap || []);
+    if (isAdminUser(user)) {
+      const { data: gp } = await supabase
+        .from("guest_job_posts")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setGuestPosts(gp || []);
     } else {
-      setApps([]);
+      setGuestPosts([]);
     }
   };
 
@@ -2504,6 +2806,34 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
     setCancelStep("email");
     setCancelOtp("");
   }, [section]);
+
+  const handleApproveGuestPost = async id => {
+    setMsg("");
+    setMsgErr(false);
+    const { error } = await supabase.rpc("approve_guest_job_post", { p_post_id: id });
+    if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
+      setMsg("গেস্ট পোস্টটি অনুমোদন করে মূল তালিকায় প্রকাশ করা হয়েছে।");
+      setMsgErr(false);
+      await load();
+    }
+  };
+
+  const handleRejectGuestPost = async id => {
+    setMsg("");
+    setMsgErr(false);
+    const { error } = await supabase.rpc("reject_guest_job_post", { p_post_id: id });
+    if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
+      setMsg("গেস্ট পোস্টটি বাতিল করা হয়েছে।");
+      setMsgErr(false);
+      await load();
+    }
+  };
 
   const handleOwnerBoxPhotoChange = async e => {
     const file = e.target.files?.[0];
@@ -3286,6 +3616,35 @@ function OwnerDashboard({ user, profile, refresh, section, setSection }) {
           {notices.length ? notices.map(n => <div key={n.id} style={listRow}>
             <div><b>{n.title}</b><p>{n.message}</p></div>
           </div>) : "নতুন নোটিফিকেশন নেই।"}
+        </Panel>
+      </>
+    )}
+
+    {section === "admin" && isAdminUser(user) && (
+      <>
+        <h1>অ্যাডমিন প্যানেল — গেস্ট পোস্ট অনুমোদন</h1>
+        <Panel title="অপেক্ষমাণ ও পর্যালোচনার পোস্টসমূহ">
+          {guestPosts.length ? guestPosts.map(gp => <div key={gp.id} style={listRow}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <b>
+                {gp.post_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"} — {gp.title || gp.vehicle_type}
+              </b>
+              <p style={{ margin: "4px 0" }}>
+                মালিক: <b>{gp.owner_name}</b> · মোবাইল: <b>{gp.owner_phone}</b>
+              </p>
+              <p style={{ margin: "4px 0" }}>
+                এলাকা/কর্মস্থল: {gp.location} · বেতন/পারিশ্রমিক: {money(gp.salary ?? gp.pay)} · অবস্থা: <b>{gp.status}</b>
+              </p>
+              {gp.description && <p style={{ margin: "4px 0", color: C.muted }}>{gp.description}</p>}
+            </div>
+
+            {gp.status === "pending" && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Btn tone="green" onClick={() => handleApproveGuestPost(gp.id)}>Approve</Btn>
+                <Btn tone="red" onClick={() => handleRejectGuestPost(gp.id)}>Reject</Btn>
+              </div>
+            )}
+          </div>) : "কোনো গেস্ট পোস্ট নেই।"}
         </Panel>
       </>
     )}

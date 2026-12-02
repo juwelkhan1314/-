@@ -1249,7 +1249,7 @@ function DriverDashboard({ user, profile, refresh, section }) {
       phone: fallbackProfile?.phone || ddRow?.phone || fallbackForm?.phone || prev.phone || user.user_metadata?.phone || "",
       age: ddRow?.age ?? fallbackForm?.age ?? prev.age ?? "",
       experience_years: ddRow?.experience_years ?? fallbackForm?.experience_years ?? prev.experience_years ?? "",
-      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address || prev.address ?? "",
+      address: fallbackProfile?.address || ddRow?.address || fallbackForm?.address ?? prev.address ?? "",
       work_status: ddRow?.work_status ?? fallbackForm?.work_status ?? prev.work_status ?? "কাজ খুঁজছি",
       license_number: ddRow?.license_number ?? fallbackForm?.license_number ?? prev.license_number ?? "",
       license_type: ddRow?.license_type ?? fallbackForm?.license_type ?? prev.license_type ?? "হালকা (Light)",

@@ -5,16 +5,13 @@ import {
   LogOut, Trash2, FileText,
   Phone, CalendarClock, Camera, UserX,
   Home as HomeIcon, LayoutDashboard, User, Bell,
-  Globe, Moon, Sun, HelpCircle, Mail, MessageCircle, X, ShieldCheck,
-  AlertTriangle, Ban, CheckCircle2, Flag, Users
+  Globe, Moon, Sun, HelpCircle, Mail, MessageCircle, X, ShieldCheck
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./supabase";
 
 const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
 const SUPABASE_PROJECT_REF = "mqgyfjxzmurrmxkpakbb";
 const SEND_PUSH_URL = `https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-push`;
-const BAN_CONTACT_MESSAGE =
-  "আপনার আইডি রিপোর্ট এর কারনে সাময়িক ব্যান্ড করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন, WhatsApp নম্বর: 01537280273।";
 
 const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqNd0";
 
@@ -237,7 +234,7 @@ function PushPromptBanner({ userId, darkMode, onEnabled }) {
 const C = {
   navy: "#082F61", navy2: "#0755A0", pale: "#E8F4FF",
   border: "#D5E6F5", muted: "#647B91", red: "#B42318",
-  white: "#FFFFFF", bg: "#F3F8FE", green: "#087B4B", amber: "#B45309"
+  white: "#FFFFFF", bg: "#F3F8FE", green: "#087B4B"
 };
 
 const SKILL_OPTIONS = [
@@ -396,36 +393,8 @@ function Clock12Picker({ label, value, onChange }) {
   </div>;
 }
 
-async function verifyAdminSecretKey(email, secretKey) {
-  const cleanEmail = (email || "").trim().toLowerCase();
-  const cleanKey = (secretKey || "").trim();
-  if (cleanEmail !== ADMIN_EMAIL || !cleanKey) return false;
-
-  const { data, error } = await supabase.rpc("verify_admin_secret", {
-    p_email: cleanEmail,
-    p_secret_key: cleanKey
-  });
-
-  return !error && !!data;
-}
-
-function hasVerifiedAdminSession(user, profile, secretVerified) {
-  return isAdminUser(user, profile) && !!secretVerified;
-}
-
-function isAdminUser(user, profile = null) {
-  const emailMatch = (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
-  const roleMatch = String(profile?.role || "").trim().toLowerCase() === "admin";
-  return emailMatch || roleMatch;
-}
-
-function isAccountBanned(profile) {
-  const st = String(profile?.verification_status || profile?.account_status || "").toLowerCase();
-  return ["banned", "temp_banned", "suspended", "rejected", "blocked"].includes(st);
-}
-
-function getBanMessage(profile) {
-  return profile?.ban_message || profile?.warning_message || BAN_CONTACT_MESSAGE;
+function isAdminUser(user) {
+  return (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
 }
 
 function isValidBdPhone(phone) {
@@ -445,15 +414,9 @@ function triggerScreenNotification(title, body) {
 }
 
 function Btn({ children, onClick, type = "button", disabled = false, tone = "navy", style: extraStyle }) {
-  const bg =
-    tone === "red" ? C.red :
-    tone === "light" ? "#fff" :
-    tone === "green" ? C.green :
-    tone === "amber" ? C.amber : C.navy;
-
   return <button type={type} disabled={disabled} onClick={onClick} style={{
     border: tone === "light" ? `1px solid ${C.border}` : 0,
-    background: bg,
+    background: tone === "red" ? C.red : tone === "light" ? "#fff" : tone === "green" ? C.green : C.navy,
     color: tone === "light" ? C.navy : "#fff",
     borderRadius: 10, padding: "10px 14px", fontWeight: 700,
     cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? .55 : 1,
@@ -509,8 +472,7 @@ function Notice({ text, error }) {
   return <div style={{
     padding: 11, borderRadius: 9, margin: "10px 0",
     background: error ? "#fff0ef" : C.pale,
-    color: error ? C.red : C.navy,
-    lineHeight: 1.55
+    color: error ? C.red : C.navy
   }}>{text}</div>;
 }
 
@@ -522,7 +484,7 @@ function DetailsModal({ title, isOpen = true, onClose, children }) {
   }}>
     <div style={{
       background: "#fff", border: `1px solid ${C.border}`, borderRadius: 15,
-      padding: 20, width: "min(100%, 560px)", maxHeight: "85vh", overflowY: "auto",
+      padding: 20, width: "min(100%, 520px)", maxHeight: "85vh", overflowY: "auto",
       boxShadow: "0 12px 30px #061d3835"
     }}>
       <div style={{
@@ -537,92 +499,6 @@ function DetailsModal({ title, isOpen = true, onClose, children }) {
       </div>
     </div>
   </div>;
-}
-
-function ReportModal({ target, reporterUser, onClose, onSubmitted }) {
-  const [reason, setReason] = useState("ভুয়া তথ্য / প্রতারণা");
-  const [details, setDetails] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [errMsg, setErrMsg] = useState("");
-
-  if (!target) return null;
-
-  const handleSubmit = async e => {
-    e.preventDefault();
-    setErrMsg("");
-
-    if (!reporterUser) {
-      setErrMsg("অভিযোগ পাঠাতে আগে লগইন করুন।");
-      return;
-    }
-
-    if (!details.trim()) {
-      setErrMsg("অভিযোগের বিস্তারিত বিবরণ লিখুন।");
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const payload = {
-        reporter_id: reporterUser.id,
-        reported_user_id: target.userId,
-        reported_role: target.role || "driver",
-        reason,
-        details: details.trim(),
-        status: "pending"
-      };
-
-      const { error } = await supabase.from("reports").insert(payload);
-      if (error) throw error;
-
-      if (onSubmitted) onSubmitted("আপনার অভিযোগ অ্যাডমিন প্যানেলে পাঠানো হয়েছে।");
-      onClose();
-    } catch (err) {
-      setErrMsg(err.message || "অভিযোগ পাঠানো যায়নি।");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <DetailsModal
-      isOpen={!!target}
-      title={`অভিযোগ করুন — ${target.name || "ব্যবহারকারী"}`}
-      onClose={onClose}
-    >
-      <p style={{ margin: 0, color: C.muted }}>
-        অভিযুক্ত: <b>{target.name || target.userId}</b> ({target.role === "owner" ? "গাড়ির মালিক" : "ড্রাইভার"})
-      </p>
-      <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-        <SelectField
-          label="অভিযোগের কারণ"
-          value={reason}
-          onChange={e => setReason(e.target.value)}
-          options={[
-            { value: "ভুয়া তথ্য / প্রতারণা", label: "ভুয়া তথ্য / প্রতারণা" },
-            { value: "অসদাচরণ বা হয়রানি", label: "অসদাচরণ বা হয়রানি" },
-            { value: "চুক্তি ভঙ্গ বা ডিউটিতে অনুপস্থিতি", label: "চুক্তি ভঙ্গ বা ডিউটিতে অনুপস্থিতি" },
-            { value: "অন্যান্য সমস্যা", label: "অন্যান্য সমস্যা" }
-          ]}
-        />
-        <Field
-          label="বিস্তারিত বিবরণ"
-          as="textarea"
-          value={details}
-          onChange={e => setDetails(e.target.value)}
-          placeholder="কী ঘটেছে তা সংক্ষেপে লিখুন..."
-          required
-        />
-        <Notice text={errMsg} error />
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          <Btn tone="light" onClick={onClose}>বাতিল</Btn>
-          <Btn type="submit" tone="red" disabled={submitting}>
-            {submitting ? "পাঠানো হচ্ছে..." : "অভিযোগ পাঠান"}
-          </Btn>
-        </div>
-      </form>
-    </DetailsModal>
-  );
 }
 
 function PostDetailsBody({ item, kind }) {
@@ -674,14 +550,6 @@ function money(v) {
 function publicPhoto(path) {
   if (!path) return "";
   return supabase.storage.from("driver-photos").getPublicUrl(path).data.publicUrl;
-}
-
-async function resolvePrivateUrl(path) {
-  if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  const { data, error } = await supabase.storage.from("driver-private").createSignedUrl(path, 180);
-  if (!error && data?.signedUrl) return data.signedUrl;
-  return publicPhoto(path);
 }
 
 async function uploadFile(bucket, userId, file, prefix) {
@@ -761,7 +629,7 @@ function parseMatchedOptions(val, allowedOptions) {
 }
 
 function SideDrawer({
-  open, onClose, user, profile, role, signOut,
+  open, onClose, user, role, signOut,
   driverSection, setDriverSection,
   ownerSection, setOwnerSection,
   language, setLanguage,
@@ -778,16 +646,10 @@ function SideDrawer({
 
   const currentRole = role || user?.user_metadata?.role || "driver";
   const isOwner = !!user && currentRole === "owner";
-  const canSeeAdmin = isAdminUser(user, profile);
 
   const goSection = sec => {
     if (!user) {
       navigate("/login");
-      onClose();
-      return;
-    }
-    if (sec === "admin" && !canSeeAdmin) {
-      navigate("/dashboard");
       onClose();
       return;
     }
@@ -873,13 +735,8 @@ function SideDrawer({
           </button>
         )}
 
-        {canSeeAdmin && (
-          <button type="button" onClick={() => goSection("admin")} style={{
-            ...menuItemBtn,
-            background: C.navy2,
-            color: "#fff",
-            border: 0
-          }}>
+        {isAdminUser(user) && (
+          <button type="button" onClick={() => goSection("admin")} style={menuItemBtn}>
             <ShieldCheck size={17} /> {language === "en" ? "Admin Panel" : "অ্যাডমিন প্যানেল"}
           </button>
         )}
@@ -987,7 +844,7 @@ function SideDrawer({
 }
 
 function Header({
-  user, profile, role,
+  user, role,
   driverSection, setDriverSection,
   ownerSection, setOwnerSection,
   onOpenDrawer,
@@ -997,7 +854,6 @@ function Header({
   const currentRole = role || user?.user_metadata?.role || "driver";
   const isDriver = !!user && currentRole !== "owner";
   const isOwner = !!user && currentRole === "owner";
-  const canSeeAdmin = isAdminUser(user, profile);
 
   const headerBg = darkMode ? "#0B192C" : "#FFFFFF";
   const headerText = darkMode ? "#E6F1FF" : C.navy;
@@ -1110,19 +966,6 @@ function Header({
               padding: "8px 12px", borderRadius: 9, fontWeight: 800
             }}
           >{language === "en" ? "My ID" : "আমার আইডি"}</Link>
-
-          {canSeeAdmin && (
-            <Link
-              to="/dashboard"
-              onClick={() => { setDriverSection("admin"); setOpen(false); }}
-              style={{
-                textDecoration: "none", flexShrink: 0,
-                color: driverSection === "admin" ? "#fff" : headerText,
-                background: driverSection === "admin" ? "#0865B8" : "transparent",
-                padding: "8px 12px", borderRadius: 9, fontWeight: 800
-              }}
-            >{language === "en" ? "Admin" : "অ্যাডমিন"}</Link>
-          )}
         </nav>
       ) : isOwner ? (
         <nav className="cdb-nav one-line-nav" style={{
@@ -1166,7 +1009,7 @@ function Header({
             }}
           >{language === "en" ? "Notifications" : "নোটিফিকেশন"}</Link>
 
-          {canSeeAdmin && (
+          {isAdminUser(user) && (
             <Link
               to="/dashboard"
               onClick={() => { setOwnerSection("admin"); setOpen(false); }}
@@ -1554,22 +1397,7 @@ function Auth({ mode, refresh }) {
           password
         });
         if (error) throw error;
-
         if (signInData?.user?.id) {
-          const { data: prof } = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("id", signInData.user.id)
-            .maybeSingle();
-
-          if (prof && isAccountBanned(prof)) {
-            await supabase.auth.signOut();
-            await refresh();
-            setMsg(getBanMessage(prof));
-            setErr(true);
-            return;
-          }
-
           subscribeUserToPush(signInData.user.id, { silent: true }).catch(() => {});
         }
         await refresh();
@@ -2156,7 +1984,6 @@ function ListingPage({ kind, user }) {
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
   const [selectedPost, setSelectedPost] = useState(null);
-  const [reportTarget, setReportTarget] = useState(null);
 
   const table = kind === "jobs" ? "jobs" : "substitute_duties";
   const listingType = kind === "jobs" ? "job" : "substitute_duty";
@@ -2269,19 +2096,6 @@ function ListingPage({ kind, user }) {
                 <Btn tone="light" onClick={() => setSelectedPost(x)}>
                   বিস্তারিত
                 </Btn>
-                {x.owner_id && user && x.owner_id !== user.id && (
-                  <Btn
-                    tone="light"
-                    onClick={() => setReportTarget({
-                      userId: x.owner_id,
-                      role: "owner",
-                      name: x.owner_name || x.title || "মালিক"
-                    })}
-                    style={{ color: C.red }}
-                  >
-                    <Flag size={14} /> অভিযোগ করুন
-                  </Btn>
-                )}
               </div>
             </article>
           ))}
@@ -2295,41 +2109,25 @@ function ListingPage({ kind, user }) {
       >
         {selectedPost && <PostDetailsBody item={selectedPost} kind={kind} />}
       </DetailsModal>
-
-      <ReportModal
-        target={reportTarget}
-        reporterUser={user}
-        onClose={() => setReportTarget(null)}
-        onSubmitted={text => {
-          setMsg(text);
-          setMsgErr(false);
-        }}
-      />
     </div>
   );
 }
 
-function DriverSearch({ user }) {
+function DriverSearch() {
   const [drivers, setDrivers] = useState([]);
   const [msg, setMsg] = useState("");
-  const [msgErr, setMsgErr] = useState(false);
-  const [reportTarget, setReportTarget] = useState(null);
 
   useEffect(() => {
     (async () => {
       const { data, error } = await supabase.rpc("get_public_driver_profiles");
-      if (error) {
-        setMsg(error.message);
-        setMsgErr(true);
-      } else {
-        setDrivers(dedupeDrivers(data));
-      }
+      if (error) setMsg(error.message);
+      else setDrivers(dedupeDrivers(data));
     })();
   }, []);
 
   return <div style={mainStyle}>
     <h1>অভিজ্ঞ ড্রাইভার খুঁজুন</h1>
-    <Notice text={msg} error={msgErr} />
+    <Notice text={msg} error />
     <p style={{ color: C.muted }}>শুধু ড্রাইভারের প্রকাশ্য তথ্য দেখানো হবে। ব্যক্তিগত তথ্য অনুমতি ছাড়া প্রকাশ করা হবে না।</p>
     <div style={cardsGrid}>
       {drivers.map(d => <article key={d.driver_id} style={cardStyle}>
@@ -2340,560 +2138,9 @@ function DriverSearch({ user }) {
         <p>{d.experience_years || 0} বছর অভিজ্ঞতা</p>
         <p>{d.skills || "দক্ষতা উল্লেখ নেই"}</p>
         <p><MapPin size={14} /> {d.address || "ঠিকানা নেই"}</p>
-        {user && d.driver_id !== user.id && (
-          <div style={{ marginTop: 4 }}>
-            <Btn
-              tone="light"
-              onClick={() => setReportTarget({
-                userId: d.driver_id,
-                role: "driver",
-                name: d.full_name || "ড্রাইভার"
-              })}
-              style={{ color: C.red, padding: "7px 11px", fontSize: 13 }}
-            >
-              <Flag size={14} /> অভিযোগ করুন
-            </Btn>
-          </div>
-        )}
       </article>)}
     </div>
-
-    <ReportModal
-      target={reportTarget}
-      reporterUser={user}
-      onClose={() => setReportTarget(null)}
-      onSubmitted={text => {
-        setMsg(text);
-        setMsgErr(false);
-      }}
-    />
   </div>;
-}
-
-function AdminPanel({ user, profile }) {
-  const [activeTab, setActiveTab] = useState("posts");
-  const [loading, setLoading] = useState(true);
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState(false);
-
-  const [guestPosts, setGuestPosts] = useState([]);
-  const [driverProfiles, setDriverProfiles] = useState([]);
-  const [driverDetailsMap, setDriverDetailsMap] = useState({});
-  const [ownerProfiles, setOwnerProfiles] = useState([]);
-  const [reports, setReports] = useState([]);
-  const [profilesById, setProfilesById] = useState({});
-
-  const [selectedUser, setSelectedUser] = useState(null);
-  const [selectedDocs, setSelectedDocs] = useState({ cvUrl: "", licenseUrl: "", photoUrl: "" });
-  const [loadingDocs, setLoadingDocs] = useState(false);
-
-  const [actionDrafts, setActionDrafts] = useState({});
-
-  const authorized = isAdminUser(user, profile);
-
-  const loadAdminData = async () => {
-    if (!authorized) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const [gpRes, profRes, ddRes, repRes] = await Promise.all([
-        supabase.from("guest_job_posts").select("*").order("created_at", { ascending: false }),
-        supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("driver_details").select("*"),
-        supabase.from("reports").select("*").order("created_at", { ascending: false })
-      ]);
-
-      if (gpRes.error) throw gpRes.error;
-      if (profRes.error) throw profRes.error;
-      if (ddRes.error) throw ddRes.error;
-
-      const allProf = profRes.data || [];
-      const pMap = {};
-      for (const p of allProf) {
-        if (p?.id) pMap[p.id] = p;
-      }
-
-      const dMap = {};
-      for (const dd of (ddRes.data || [])) {
-        if (dd?.driver_id) dMap[dd.driver_id] = dd;
-      }
-
-      const driversList = allProf.filter(p => String(p.role || "").toLowerCase() === "driver");
-      const ownersList = allProf.filter(p => String(p.role || "").toLowerCase() === "owner");
-
-      setGuestPosts(gpRes.data || []);
-      setProfilesById(pMap);
-      setDriverDetailsMap(dMap);
-      setDriverProfiles(driversList);
-      setOwnerProfiles(ownersList);
-      setReports(repRes.error ? [] : (repRes.data || []));
-    } catch (e) {
-      setMsg(e.message || "অ্যাডমিন ডেটা লোড করা যায়নি।");
-      setErr(true);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadAdminData();
-  }, [user?.id, profile?.role]);
-
-  if (!authorized) {
-    return (
-      <Panel title="অ্যাক্সেস সীমাবদ্ধ">
-        <Notice text="শুধুমাত্র নির্ধারিত অ্যাডমিন অ্যাকাউন্ট থেকে এই প্যানেল দেখা যাবে।" error />
-      </Panel>
-    );
-  }
-
-  const handleApproveGuestPost = async id => {
-    setMsg("");
-    setErr(false);
-    const { error } = await supabase.rpc("approve_guest_job_post", { p_post_id: id });
-    if (error) {
-      setMsg(error.message);
-      setErr(true);
-    } else {
-      setMsg("গেস্ট পোস্ট অনুমোদন করে মূল তালিকায় প্রকাশ করা হয়েছে।");
-      setErr(false);
-      await loadAdminData();
-    }
-  };
-
-  const handleRejectGuestPost = async id => {
-    setMsg("");
-    setErr(false);
-    const { error } = await supabase.rpc("reject_guest_job_post", { p_post_id: id });
-    if (error) {
-      setMsg(error.message);
-      setErr(true);
-    } else {
-      setMsg("গেস্ট পোস্ট বাতিল করা হয়েছে।");
-      setErr(false);
-      await loadAdminData();
-    }
-  };
-
-  const openUserDetails = async p => {
-    const dd = driverDetailsMap[p.id] || null;
-    setSelectedUser({ profile: p, details: dd });
-    setSelectedDocs({
-      cvUrl: "",
-      licenseUrl: "",
-      photoUrl: p.photo_path ? publicPhoto(p.photo_path) : ""
-    });
-    setLoadingDocs(true);
-    try {
-      const [cvUrl, licenseUrl] = await Promise.all([
-        dd?.cv_path ? resolvePrivateUrl(dd.cv_path) : Promise.resolve(""),
-        dd?.license_path ? resolvePrivateUrl(dd.license_path) : Promise.resolve("")
-      ]);
-      setSelectedDocs(prev => ({ ...prev, cvUrl, licenseUrl }));
-    } finally {
-      setLoadingDocs(false);
-    }
-  };
-
-  const applyModerationStage = async (targetUserId, stage, reportId = null) => {
-    if (!targetUserId) return;
-    setMsg("");
-    setErr(false);
-
-    const draft = actionDrafts[targetUserId] || {};
-    const customWarning = (draft.warning || "").trim();
-
-    let nextStatus = "active";
-    let banMsg = null;
-    let warnMsg = null;
-    let notifTitle = "";
-    let notifBody = "";
-    let successText = "";
-
-    if (stage === "warning") {
-      nextStatus = "warned";
-      warnMsg = customWarning || "আপনার অ্যাকাউন্টের বিরুদ্ধে রিপোর্ট পাওয়া গেছে। নিয়ম মেনে চলুন।";
-      notifTitle = "অ্যাডমিন সতর্কবার্তা";
-      notifBody = warnMsg;
-      successText = "সতর্ক মেসেজ পাঠানো ও রেকর্ড করা হয়েছে।";
-    } else if (stage === "temp_ban") {
-      nextStatus = "temp_banned";
-      banMsg = BAN_CONTACT_MESSAGE;
-      notifTitle = "অ্যাকাউন্ট সাময়িক ব্যান্ড";
-      notifBody = BAN_CONTACT_MESSAGE;
-      successText = "আইডি সাময়িক ব্যান্ড করা হয়েছে।";
-    } else if (stage === "final_reject") {
-      nextStatus = "rejected";
-      banMsg = `${BAN_CONTACT_MESSAGE} (রেজিস্ট্রেশন বাতিল/রিজেক্ট করা হয়েছে)`;
-      notifTitle = "রেজিস্ট্রেশন বাতিল করা হয়েছে";
-      notifBody = banMsg;
-      successText = "আইডি ফাইনাল রিজেক্ট / বাতিল করা হয়েছে।";
-    } else if (stage === "unban") {
-      nextStatus = "active";
-      banMsg = null;
-      warnMsg = null;
-      notifTitle = "অ্যাকাউন্ট পুনরায় চালু হয়েছে";
-      notifBody = "আপনার অ্যাকাউন্টটি অ্যাডমিন কর্তৃক পুনরায় খুলে দেওয়া হয়েছে।";
-      successText = "আইডি পুনরায় খুলে দেওয়া হয়েছে।";
-    }
-
-    try {
-      const updatePayload = {
-        verification_status: nextStatus,
-        warning_message: warnMsg,
-        ban_message: banMsg
-      };
-
-      const { error: pErr } = await supabase
-        .from("profiles")
-        .update(updatePayload)
-        .eq("id", targetUserId);
-
-      if (pErr) {
-        const { error: fallbackErr } = await supabase
-          .from("profiles")
-          .update({ verification_status: nextStatus })
-          .eq("id", targetUserId);
-        if (fallbackErr) throw fallbackErr;
-      }
-
-      if (reportId) {
-        await supabase
-          .from("reports")
-          .update({ status: stage === "unban" ? "restored" : stage })
-          .eq("id", reportId);
-      }
-
-      await supabase.from("notifications").insert({
-        user_id: targetUserId,
-        title: notifTitle,
-        message: notifBody
-      });
-
-      invokeSendPush({
-        event: `moderation_${stage}`,
-        target_user_id: targetUserId,
-        title: notifTitle,
-        message: notifBody,
-        record: { user_id: targetUserId, stage }
-      });
-
-      setMsg(successText);
-      setErr(false);
-      await loadAdminData();
-      if (selectedUser?.profile?.id === targetUserId) {
-        setSelectedUser(prev => prev ? {
-          ...prev,
-          profile: { ...prev.profile, ...updatePayload }
-        } : null);
-      }
-    } catch (e) {
-      setMsg(e.message || "ব্যবস্থা নেওয়া যায়নি।");
-      setErr(true);
-    }
-  };
-
-  const renderUserModerationControls = p => {
-    const st = p.verification_status || "active";
-    const draft = actionDrafts[p.id] || {};
-    return (
-      <div style={{ display: "grid", gap: 8, marginTop: 10, width: "100%" }}>
-        <div style={{ fontSize: 12 }}>
-          <b>বর্তমান অবস্থা:</b> <span style={{
-            color: isAccountBanned(p) ? C.red : st === "warned" ? C.amber : C.green,
-            fontWeight: 800
-          }}>{st}</span>
-          {p.warning_message && (
-            <div style={{ color: C.amber, marginTop: 2 }}>সতর্কতা: {p.warning_message}</div>
-          )}
-        </div>
-
-        <input
-          type="text"
-          placeholder="সতর্ক মেসেজ লিখুন (ঐচ্ছিক)..."
-          value={draft.warning || ""}
-          onChange={e => setActionDrafts(prev => ({
-            ...prev,
-            [p.id]: { ...prev[p.id], warning: e.target.value }
-          }))}
-          style={{
-            padding: "8px 10px", border: `1px solid ${C.border}`,
-            borderRadius: 8, fontSize: 13, width: "100%", boxSizing: "border-box"
-          }}
-        />
-
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          <Btn
-            tone="amber"
-            onClick={() => applyModerationStage(p.id, "warning")}
-            style={{ padding: "7px 10px", fontSize: 12 }}
-          >
-            <AlertTriangle size={13} /> সতর্ক মেসেজ
-          </Btn>
-          <Btn
-            tone="red"
-            onClick={() => applyModerationStage(p.id, "temp_ban")}
-            style={{ padding: "7px 10px", fontSize: 12 }}
-          >
-            <Ban size={13} /> সাময়িক ব্যান্ড
-          </Btn>
-          <Btn
-            tone="red"
-            onClick={() => applyModerationStage(p.id, "final_reject")}
-            style={{ padding: "7px 10px", fontSize: 12 }}
-          >
-            <UserX size={13} /> ফাইনাল রিজেক্ট
-          </Btn>
-          {isAccountBanned(p) && (
-            <Btn
-              tone="green"
-              onClick={() => applyModerationStage(p.id, "unban")}
-              style={{ padding: "7px 10px", fontSize: 12 }}
-            >
-              <CheckCircle2 size={13} /> খুলে দিন
-            </Btn>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div>
-      <h1 style={{ marginTop: 0 }}>অ্যাডমিন প্যানেল</h1>
-      <Notice text={msg} error={err} />
-
-      <Panel
-        title="অ্যাডমিন নিয়ন্ত্রণ কক্ষ"
-        right={<span style={{ color: C.muted, fontSize: 13 }}>{user?.email}</span>}
-      >
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {[
-            ["posts", `পোস্ট অনুমোদন (${guestPosts.filter(x => x.status === "pending").length})`],
-            ["drivers", `ড্রাইভার (${driverProfiles.length})`],
-            ["owners", `ওনার (${ownerProfiles.length})`],
-            ["reports", `রিপোর্ট ও ব্যান্ড (${reports.length})`]
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setActiveTab(key)}
-              style={{
-                padding: "9px 13px",
-                borderRadius: 9,
-                border: `1px solid ${C.border}`,
-                background: activeTab === key ? C.navy : "#fff",
-                color: activeTab === key ? "#fff" : C.navy,
-                fontWeight: 700,
-                cursor: "pointer"
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </Panel>
-
-      {loading ? (
-        <Panel title="লোড হচ্ছে...">তথ্য আনা হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন।</Panel>
-      ) : (
-        <>
-          {activeTab === "posts" && (
-            <Panel title="অপেক্ষমাণ ও পর্যালোচনার পোস্টসমূহ">
-              {guestPosts.length ? guestPosts.map(gp => (
-                <div key={gp.id} style={listRow}>
-                  <div style={{ flex: 1, minWidth: 220 }}>
-                    <b>
-                      {gp.post_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"} — {gp.title || gp.vehicle_type}
-                    </b>
-                    <p style={{ margin: "4px 0" }}>
-                      মালিক: <b>{gp.owner_name}</b> · মোবাইল: <b>{gp.owner_phone}</b>
-                    </p>
-                    <p style={{ margin: "4px 0" }}>
-                      এলাকা/কর্মস্থল: {gp.location} · বেতন/পারিশ্রমিক: {money(gp.salary ?? gp.pay)} · অবস্থা: <b>{gp.status}</b>
-                    </p>
-                    {gp.description && <p style={{ margin: "4px 0", color: C.muted }}>{gp.description}</p>}
-                  </div>
-
-                  {gp.status === "pending" && (
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                      <Btn tone="green" onClick={() => handleApproveGuestPost(gp.id)}>Approve</Btn>
-                      <Btn tone="red" onClick={() => handleRejectGuestPost(gp.id)}>Reject</Btn>
-                    </div>
-                  )}
-                </div>
-              )) : "কোনো পোস্ট নেই।"}
-            </Panel>
-          )}
-
-          {activeTab === "drivers" && (
-            <Panel title="রেজিস্টার্ড ড্রাইভার তালিকা">
-              {driverProfiles.length ? (
-                <div style={cardsGrid}>
-                  {driverProfiles.map(dp => {
-                    const dd = driverDetailsMap[dp.id];
-                    return (
-                      <article key={dp.id} style={cardStyle}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          {dp.photo_path && (
-                            <img
-                              src={publicPhoto(dp.photo_path)}
-                              alt={dp.full_name || "ড্রাইভার"}
-                              style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover" }}
-                            />
-                          )}
-                          <div>
-                            <h3 style={{ margin: 0 }}>{dp.full_name || "নাম নেই"}</h3>
-                            <small style={{ color: C.muted }}>{dp.phone || "ফোন নেই"}</small>
-                          </div>
-                        </div>
-                        <p style={{ margin: 0 }}>
-                          <b>স্ট্যাটাস:</b> {dp.verification_status || "active"} · <b>অভিজ্ঞতা:</b> {dd?.experience_years || 0} বছর
-                        </p>
-                        <p style={{ margin: 0 }}><b>দক্ষতা:</b> {dd?.skills || "নেই"}</p>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-                          <Btn tone="light" onClick={() => openUserDetails(dp)} style={{ padding: "7px 11px", fontSize: 13 }}>
-                            <Users size={14} /> বিস্তারিত ও ডকুমেন্ট
-                          </Btn>
-                        </div>
-                        {renderUserModerationControls(dp)}
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : "কোনো ড্রাইভার পাওয়া যায়নি।"}
-            </Panel>
-          )}
-
-          {activeTab === "owners" && (
-            <Panel title="রেজিস্টার্ড ওনার তালিকা">
-              {ownerProfiles.length ? (
-                <div style={cardsGrid}>
-                  {ownerProfiles.map(op => (
-                    <article key={op.id} style={cardStyle}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        {op.photo_path && (
-                          <img
-                            src={publicPhoto(op.photo_path)}
-                            alt={op.full_name || "ওনার"}
-                            style={{ width: 54, height: 54, borderRadius: "50%", objectFit: "cover" }}
-                          />
-                        )}
-                        <div>
-                          <h3 style={{ margin: 0 }}>{op.full_name || "নাম নেই"}</h3>
-                          <small style={{ color: C.muted }}>{op.phone || "ফোন নেই"}</small>
-                        </div>
-                      </div>
-                      <p style={{ margin: 0 }}><b>ঠিকানা:</b> {op.address || "নেই"}</p>
-                      <p style={{ margin: 0 }}><b>স্ট্যাটাস:</b> {op.verification_status || "active"}</p>
-                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-                        <Btn tone="light" onClick={() => openUserDetails(op)} style={{ padding: "7px 11px", fontSize: 13 }}>
-                          বিস্তারিত তথ্য
-                        </Btn>
-                      </div>
-                      {renderUserModerationControls(op)}
-                    </article>
-                  ))}
-                </div>
-              ) : "কোনো ওনার পাওয়া যায়নি।"}
-            </Panel>
-          )}
-
-          {activeTab === "reports" && (
-            <Panel title="জমা হওয়া রিপোর্ট ও অ্যাকাউন্ট মডারেশন">
-              {reports.length ? reports.map(rep => {
-                const targetProf = profilesById[rep.reported_user_id] || {
-                  id: rep.reported_user_id,
-                  full_name: "অজানা ইউজার",
-                  role: rep.reported_role || "user",
-                  verification_status: "active"
-                };
-                const reporterProf = profilesById[rep.reporter_id];
-                return (
-                  <div key={rep.id} style={{ ...listRow, alignItems: "flex-start" }}>
-                    <div style={{ flex: 1, minWidth: 240 }}>
-                      <b>অভিযুক্ত: {targetProf.full_name || targetProf.id} ({rep.reported_role || targetProf.role})</b>
-                      <p style={{ margin: "4px 0" }}>
-                        <b>কারণ:</b> {rep.reason || "উল্লেখ নেই"} · <b>রিপোর্ট অবস্থা:</b> {rep.status || "pending"}
-                      </p>
-                      <p style={{ margin: "4px 0" }}><b>বিবরণ:</b> {rep.details || "নেই"}</p>
-                      <small style={{ color: C.muted }}>
-                        রিপোর্টকারী: {reporterProf?.full_name || reporterProf?.phone || rep.reporter_id || "অজানা"}
-                      </small>
-                      {renderUserModerationControls({ ...targetProf, id: rep.reported_user_id })}
-                    </div>
-                  </div>
-                );
-              }) : "কোনো রিপোর্ট জমা পড়েনি।"}
-            </Panel>
-          )}
-        </>
-      )}
-
-      <DetailsModal
-        isOpen={!!selectedUser}
-        title={selectedUser?.profile?.full_name || "ব্যবহারকারীর বিস্তারিত"}
-        onClose={() => setSelectedUser(null)}
-      >
-        {selectedUser && (
-          <>
-            {selectedDocs.photoUrl && (
-              <img
-                src={selectedDocs.photoUrl}
-                alt={selectedUser.profile.full_name || "ছবি"}
-                style={{ width: 84, height: 84, borderRadius: "50%", objectFit: "cover" }}
-              />
-            )}
-            <p style={{ margin: 0 }}><b>ID:</b> {selectedUser.profile.id}</p>
-            <p style={{ margin: 0 }}><b>রোল:</b> {selectedUser.profile.role || "নেই"}</p>
-            <p style={{ margin: 0 }}><b>নাম:</b> {selectedUser.profile.full_name || "নেই"}</p>
-            <p style={{ margin: 0 }}><b>ফোন:</b> {selectedUser.profile.phone || "নেই"}</p>
-            <p style={{ margin: 0 }}><b>ঠিকানা:</b> {selectedUser.profile.address || "নেই"}</p>
-            <p style={{ margin: 0 }}><b>স্ট্যাটাস:</b> {selectedUser.profile.verification_status || "active"}</p>
-            {selectedUser.profile.bio && <p style={{ margin: 0 }}><b>বায়ো:</b> {selectedUser.profile.bio}</p>}
-
-            {selectedUser.details && (
-              <div style={{ background: C.bg, padding: 12, borderRadius: 10, display: "grid", gap: 4 }}>
-                <b>ড্রাইভার বিস্তারিত (public.driver_details)</b>
-                <p style={{ margin: 0 }}><b>পিতার নাম:</b> {selectedUser.details.father_name || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>মাতার নাম:</b> {selectedUser.details.mother_name || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>বয়স:</b> {selectedUser.details.age ?? "নেই"}</p>
-                <p style={{ margin: 0 }}><b>অভিজ্ঞতা:</b> {selectedUser.details.experience_years ?? 0} বছর</p>
-                <p style={{ margin: 0 }}><b>লাইসেন্স নম্বর:</b> {selectedUser.details.license_number || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>লাইসেন্সের ধরন:</b> {selectedUser.details.license_type || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>দক্ষতা:</b> {selectedUser.details.skills || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>আগের অভিজ্ঞতা:</b> {selectedUser.details.previous_experience || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>কাজের ধরন:</b> {selectedUser.details.desired_work_types || "নেই"}</p>
-                <p style={{ margin: 0 }}><b>পরিচিতি (bio):</b> {selectedUser.details.bio || "নেই"}</p>
-              </div>
-            )}
-
-            <div style={{ background: C.pale, padding: 12, borderRadius: 10 }}>
-              <b>ডকুমেন্টসমূহ:</b>
-              {loadingDocs ? (
-                <p style={{ margin: "6px 0 0", color: C.muted }}>ডকুমেন্ট লিংক লোড হচ্ছে...</p>
-              ) : (
-                <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
-                  {selectedDocs.cvUrl ? (
-                    <a href={selectedDocs.cvUrl} target="_blank" rel="noreferrer">📄 CV দেখুন / ডাউনলোড করুন</a>
-                  ) : (
-                    <span style={{ color: C.muted }}>CV যুক্ত করা হয়নি</span>
-                  )}
-                  {selectedDocs.licenseUrl ? (
-                    <a href={selectedDocs.licenseUrl} target="_blank" rel="noreferrer">🪪 লাইসেন্স ডকুমেন্ট দেখুন</a>
-                  ) : (
-                    <span style={{ color: C.muted }}>লাইসেন্স ডকুমেন্ট যুক্ত করা হয়নি</span>
-                  )}
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </DetailsModal>
-    </div>
-  );
 }
 
 function DriverDashboard({ user, profile, refresh, section, darkMode }) {
@@ -2910,7 +2157,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
   const [selectedPostModal, setSelectedPostModal] = useState(null);
   const [selectedNoticeModal, setSelectedNoticeModal] = useState(null);
   const [ownerContacts, setOwnerContacts] = useState({});
-  const [reportTarget, setReportTarget] = useState(null);
 
   const [profileForm, setProfileForm] = useState({
     full_name: "",
@@ -3458,10 +2704,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
     <PushPromptBanner userId={user?.id} darkMode={darkMode} />
     <Notice text={msg} error={msgErr} />
 
-    {section === "admin" && (
-      <AdminPanel user={user} profile={profile} />
-    )}
-
     {section === "dashboard" && (
       <>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
@@ -3507,19 +2749,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
                       <Btn onClick={() => applyPost("job", x.id)}>আবেদন করুন</Btn>
                       <Btn tone="light" onClick={() => setSelectedPostModal({ item: x, kind: "jobs" })}>বিস্তারিত</Btn>
-                      {x.owner_id && x.owner_id !== user.id && (
-                        <Btn
-                          tone="light"
-                          onClick={() => setReportTarget({
-                            userId: x.owner_id,
-                            role: "owner",
-                            name: x.owner_name || x.title || "মালিক"
-                          })}
-                          style={{ color: C.red }}
-                        >
-                          <Flag size={14} /> অভিযোগ করুন
-                        </Btn>
-                      )}
                     </div>
                   </article>
                 ))}
@@ -3545,19 +2774,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
                     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
                       <Btn onClick={() => applyPost("substitute_duty", x.id)}>আবেদন করুন</Btn>
                       <Btn tone="light" onClick={() => setSelectedPostModal({ item: x, kind: "duties" })}>বিস্তারিত</Btn>
-                      {x.owner_id && x.owner_id !== user.id && (
-                        <Btn
-                          tone="light"
-                          onClick={() => setReportTarget({
-                            userId: x.owner_id,
-                            role: "owner",
-                            name: x.owner_name || x.vehicle_type || "মালিক"
-                          })}
-                          style={{ color: C.red }}
-                        >
-                          <Flag size={14} /> অভিযোগ করুন
-                        </Btn>
-                      )}
                     </div>
                   </article>
                 ))}
@@ -3585,19 +2801,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
                     <Btn tone="green" onClick={() => handleOfferDecision(o.id, "accepted")}>গ্রহণ করুন</Btn>
                     <Btn tone="red" onClick={() => handleOfferDecision(o.id, "rejected")}>বাতিল করুন</Btn>
                   </>}
-                  {o.owner_id && o.owner_id !== user.id && (
-                    <Btn
-                      tone="light"
-                      onClick={() => setReportTarget({
-                        userId: o.owner_id,
-                        role: "owner",
-                        name: o.title || "মালিক"
-                      })}
-                      style={{ color: C.red }}
-                    >
-                      <Flag size={14} /> অভিযোগ করুন
-                    </Btn>
-                  )}
                 </div>
               </div>
             )) : <p style={{ color: C.muted }}>কোনো কাজের অফার আসেনি।</p>}
@@ -3980,16 +3183,6 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
       </>
     )}
 
-    <ReportModal
-      target={reportTarget}
-      reporterUser={user}
-      onClose={() => setReportTarget(null)}
-      onSubmitted={text => {
-        setMsg(text);
-        setMsgErr(false);
-      }}
-    />
-
     <DetailsModal
       isOpen={!!selectedPostModal}
       title={selectedPostModal?.item ? (selectedPostModal.item.title || `${selectedPostModal.item.vehicle_type || "গাড়ি"} ডিউটি`) : "বিস্তারিত"}
@@ -4044,6 +3237,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
   const [apps, setApps] = useState([]);
   const [offers, setOffers] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [guestPosts, setGuestPosts] = useState([]);
   const [msg, setMsg] = useState("");
   const [msgErr, setMsgErr] = useState(false);
   const [tab, setTab] = useState("drivers");
@@ -4051,7 +3245,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
   const [privateInfo, setPrivateInfo] = useState({});
   const [selectedApplicantDetails, setSelectedApplicantDetails] = useState(null);
   const [selectedNoticeModal, setSelectedNoticeModal] = useState(null);
-  const [reportTarget, setReportTarget] = useState(null);
 
   const [job, setJob] = useState({
     title: "ড্রাইভার",
@@ -4143,6 +3336,16 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
     setOffers(o.data || []);
     setNotices(filteredNotices);
     setApps(ownerApps);
+
+    if (isAdminUser(user)) {
+      const { data: gp } = await supabase
+        .from("guest_job_posts")
+        .select("*")
+        .order("created_at", { ascending: false });
+      setGuestPosts(gp || []);
+    } else {
+      setGuestPosts([]);
+    }
   };
 
   useEffect(() => {
@@ -4188,6 +3391,34 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
     setCancelStep("email");
     setCancelOtp("");
   }, [section]);
+
+  const handleApproveGuestPost = async id => {
+    setMsg("");
+    setMsgErr(false);
+    const { error } = await supabase.rpc("approve_guest_job_post", { p_post_id: id });
+    if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
+      setMsg("গেস্ট পোস্টটি অনুমোদন করে মূল তালিকায় প্রকাশ করা হয়েছে।");
+      setMsgErr(false);
+      await load();
+    }
+  };
+
+  const handleRejectGuestPost = async id => {
+    setMsg("");
+    setMsgErr(false);
+    const { error } = await supabase.rpc("reject_guest_job_post", { p_post_id: id });
+    if (error) {
+      setMsg(error.message);
+      setMsgErr(true);
+    } else {
+      setMsg("গেস্ট পোস্টটি বাতিল করা হয়েছে।");
+      setMsgErr(false);
+      await load();
+    }
+  };
 
   const handleOwnerBoxPhotoChange = async e => {
     const file = e.target.files?.[0];
@@ -4557,10 +3788,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
     <PushPromptBanner userId={user?.id} darkMode={darkMode} />
     <Notice text={msg} error={msgErr} />
 
-    {section === "admin" && (
-      <AdminPanel user={user} profile={profile} />
-    )}
-
     {section === "dashboard" && (
       <>
         <Panel
@@ -4594,25 +3821,10 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
               <p>{d.experience_years || 0} বছর অভিজ্ঞতা</p>
               <p>{d.skills || "দক্ষতা উল্লেখ নেই"}</p>
               <p><MapPin size={14} /> {d.address || "ঠিকানা নেই"}</p>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Btn onClick={() => {
-                  setOffer({ ...offer, driver_id: d.driver_id });
-                  setTab("sendoffer");
-                }}>ড্রাইভারকে আবেদন পাঠান</Btn>
-                {d.driver_id !== user.id && (
-                  <Btn
-                    tone="light"
-                    onClick={() => setReportTarget({
-                      userId: d.driver_id,
-                      role: "driver",
-                      name: d.full_name || "ড্রাইভার"
-                    })}
-                    style={{ color: C.red }}
-                  >
-                    <Flag size={14} /> অভিযোগ করুন
-                  </Btn>
-                )}
-              </div>
+              <Btn onClick={() => {
+                setOffer({ ...offer, driver_id: d.driver_id });
+                setTab("sendoffer");
+              }}>ড্রাইভারকে আবেদন পাঠান</Btn>
             </article>)}
           </div>
         </Panel>}
@@ -4853,19 +4065,6 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
               </div>
               <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
                 <Btn tone="light" onClick={() => openApplicantDetailsModal(a)}>বিস্তারিত</Btn>
-                {a.driver_id !== user.id && (
-                  <Btn
-                    tone="light"
-                    onClick={() => setReportTarget({
-                      userId: a.driver_id,
-                      role: "driver",
-                      name: d?.full_name || "ড্রাইভার"
-                    })}
-                    style={{ color: C.red }}
-                  >
-                    <Flag size={14} /> অভিযোগ করুন
-                  </Btn>
-                )}
                 {a.status === "pending" && <>
                   <Btn onClick={() => setAppStatus(a.id, "accepted")}>গ্রহণ</Btn>
                   <Btn tone="red" onClick={() => setAppStatus(a.id, "rejected")}>প্রত্যাখ্যান</Btn>
@@ -5043,15 +4242,34 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
       </>
     )}
 
-    <ReportModal
-      target={reportTarget}
-      reporterUser={user}
-      onClose={() => setReportTarget(null)}
-      onSubmitted={text => {
-        setMsg(text);
-        setMsgErr(false);
-      }}
-    />
+    {section === "admin" && isAdminUser(user) && (
+      <>
+        <h1>অ্যাডমিন প্যানেল — গেস্ট পোস্ট অনুমোদন</h1>
+        <Panel title="অপেক্ষমাণ ও পর্যালোচনার পোস্টসমূহ">
+          {guestPosts.length ? guestPosts.map(gp => <div key={gp.id} style={listRow}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <b>
+                {gp.post_type === "job" ? "স্থায়ী চাকরি" : "বদলি ডিউটি"} — {gp.title || gp.vehicle_type}
+              </b>
+              <p style={{ margin: "4px 0" }}>
+                মালিক: <b>{gp.owner_name}</b> · মোবাইল: <b>{gp.owner_phone}</b>
+              </p>
+              <p style={{ margin: "4px 0" }}>
+                এলাকা/কর্মস্থল: {gp.location} · বেতন/পারিশ্রমিক: {money(gp.salary ?? gp.pay)} · অবস্থা: <b>{gp.status}</b>
+              </p>
+              {gp.description && <p style={{ margin: "4px 0", color: C.muted }}>{gp.description}</p>}
+            </div>
+
+            {gp.status === "pending" && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <Btn tone="green" onClick={() => handleApproveGuestPost(gp.id)}>Approve</Btn>
+                <Btn tone="red" onClick={() => handleRejectGuestPost(gp.id)}>Reject</Btn>
+              </div>
+            )}
+          </div>) : "কোনো গেস্ট পোস্ট নেই।"}
+        </Panel>
+      </>
+    )}
 
     <DetailsModal
       isOpen={!!selectedApplicantDetails}
@@ -5133,35 +4351,16 @@ function PrivateInfo({ info }) {
 
 function Dashboard({
   user, profile, refresh,
-  driverSection, setDriverSection, ownerSection, setOwnerSection, darkMode
+  driverSection, ownerSection, setOwnerSection, darkMode
 }) {
   const role = profile?.role || user.user_metadata?.role || "driver";
-  const canSeeAdmin = isAdminUser(user, profile);
-
-  const safeDriverSection = driverSection === "admin" && !canSeeAdmin ? "dashboard" : driverSection;
-  const safeOwnerSection = ownerSection === "admin" && !canSeeAdmin ? "dashboard" : ownerSection;
-
   return <div style={mainStyle}>
-    {isAccountBanned(profile) && !canSeeAdmin && (
-      <div style={{
-        background: "#fff0ef",
-        border: `1px solid ${C.red}`,
-        color: C.red,
-        borderRadius: 12,
-        padding: 14,
-        marginBottom: 16,
-        fontWeight: 700,
-        lineHeight: 1.6
-      }}>
-        {getBanMessage(profile)}
-      </div>
-    )}
     {role === "owner"
       ? <OwnerDashboard
           user={user}
           profile={profile}
           refresh={refresh}
-          section={safeOwnerSection}
+          section={ownerSection}
           setSection={setOwnerSection}
           darkMode={darkMode}
         />
@@ -5169,8 +4368,7 @@ function Dashboard({
           user={user}
           profile={profile}
           refresh={refresh}
-          section={safeDriverSection}
-          setSection={setDriverSection}
+          section={driverSection}
           darkMode={darkMode}
         />}
   </div>;
@@ -5264,7 +4462,6 @@ function App() {
   }}>
     <Header
       user={user}
-      profile={profile}
       role={profile?.role}
       driverSection={driverSection}
       setDriverSection={setDriverSection}
@@ -5279,7 +4476,6 @@ function App() {
       open={drawerOpen}
       onClose={() => setDrawerOpen(false)}
       user={user}
-      profile={profile}
       role={profile?.role}
       signOut={signOut}
       driverSection={driverSection}
@@ -5298,7 +4494,7 @@ function App() {
     }}>
       <Routes>
         <Route path="/" element={<Home user={user} />} />
-        <Route path="/drivers" element={<DriverSearch user={user} />} />
+        <Route path="/drivers" element={<DriverSearch />} />
         <Route path="/jobs" element={<ListingPage kind="jobs" user={user} />} />
         <Route path="/duties" element={<ListingPage kind="duties" user={user} />} />
         <Route path="/guest-job" element={<GuestJobPost user={user} />} />
@@ -5312,7 +4508,6 @@ function App() {
                 profile={profile}
                 refresh={refresh}
                 driverSection={driverSection}
-                setDriverSection={setDriverSection}
                 ownerSection={ownerSection}
                 setOwnerSection={setOwnerSection}
                 darkMode={darkMode}

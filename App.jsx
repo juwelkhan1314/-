@@ -11,7 +11,7 @@ import { supabase, isSupabaseConfigured } from "./supabase";
 const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
 const SUPABASE_PROJECT_REF = "mqgyfjxzmurrmxkpakbb";
 const SEND_PUSH_URL = `https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-push`;
-const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqd0";
+const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqNd0";
 const BANNED_LOGIN_MESSAGE = "আপনার আইডি রিপোর্ট এর কারনে সাময়িক ব্যান্ড করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন, WhatsApp নম্বর: 01537280273।";
 
 const C = {
@@ -204,18 +204,29 @@ async function invokeSendPush(payload) {
 
 async function subscribeUserToPush(userId, options = {}) {
   const silent = !!options.silent;
-  if (!userId) return !silent && alert("আগে লগইন করুন।"), false;
-  if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.trim().length < 65) return !silent && alert("VAPID_PUBLIC_KEY সঠিক নয়।"), false;
+  if (!userId) {
+    if (!silent) alert("আগে লগইন করুন।");
+    return false;
+  }
+  if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.trim().length < 65) {
+    if (!silent) alert("VAPID_PUBLIC_KEY সঠিক নয়।");
+    return false;
+  }
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    return !silent && alert("এই ব্রাউজারে পুশ নোটিফিকেশন সাপোর্ট করে না।"), false;
+    if (!silent) alert("এই ব্রাউজারে পুশ নোটিফিকেশন সাপোর্ট করে না।");
+    return false;
   }
   if (Notification.permission === "denied") {
-    return !silent && alert("ব্রাউজারের Site Settings থেকে Notification Allow করুন।"), false;
+    if (!silent) alert("ব্রাউজারের Site Settings থেকে Notification Allow করুন।");
+    return false;
   }
   try {
     let permission = Notification.permission;
     if (permission === "default") permission = await Notification.requestPermission();
-    if (permission !== "granted") return !silent && alert("পুশ নোটিফিকেশনের জন্য Allow দিন।"), false;
+    if (permission !== "granted") {
+      if (!silent) alert("পুশ নোটিফিকেশনের জন্য Allow দিন।");
+      return false;
+    }
 
     const registration = await ensureServiceWorkerReady();
     let subscription = await registration.pushManager.getSubscription();
@@ -227,12 +238,18 @@ async function subscribeUserToPush(userId, options = {}) {
     }
     const subJson = subscription.toJSON();
     const { endpoint, keys } = subJson || {};
-    if (!endpoint || !keys?.p256dh || !keys?.auth) return !silent && alert("সাবস্ক্রিপশন তথ্য পাওয়া যায়নি।"), false;
+    if (!endpoint || !keys?.p256dh || !keys?.auth) {
+      if (!silent) alert("সাবস্ক্রিপশন তথ্য পাওয়া যায়নি।");
+      return false;
+    }
 
     const { error } = await supabase.rpc("save_push_subscription", {
       p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth
     });
-    if (error) return !silent && alert(`সংরক্ষণ করা যায়নি: ${error.message}`), false;
+    if (error) {
+      if (!silent) alert(`সংরক্ষণ করা যায়নি: ${error.message}`);
+      return false;
+    }
     if (!silent) alert("নোটিফিকেশন সফলভাবে চালু হয়েছে!");
     return true;
   } catch (err) {
@@ -246,7 +263,7 @@ async function checkModerationBlockForUser(userId) {
   try {
     const { data, error } = await supabase
       .from("profiles")
-      .select("account_status, moderation_status, status, ban_reason, warning_message")
+      .select("account_status, moderation_status, status, ban_reason")
       .eq("id", userId)
       .maybeSingle();
     if (error || !data) return null;
@@ -448,7 +465,10 @@ function PushPromptBanner({ userId, darkMode }) {
     let active = true;
     if (!userId || typeof window === "undefined" || !("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
     (async () => {
-      if (Notification.permission === "denied") return active && setVisible(true);
+      if (Notification.permission === "denied") {
+        if (active) setVisible(true);
+        return;
+      }
       try {
         const reg = await navigator.serviceWorker.getRegistration();
         const sub = reg ? await reg.pushManager.getSubscription() : null;
@@ -581,7 +601,6 @@ function AdminPanelView({ onRefreshAll }) {
 
       const { error } = await supabase.from("profiles").update(patch).eq("id", targetUserId);
       if (error) {
-        // fallback if custom columns are not added yet
         const { error: fbErr } = await supabase.from("profiles").update({
           verification_status: stage === "unban" ? "verified" : stage
         }).eq("id", targetUserId);
@@ -791,7 +810,10 @@ function SideDrawer({ open, onClose, user, role, signOut, driverSection, setDriv
   const navigate = useNavigate();
   const [showHelpInfo, setShowHelpInfo] = useState(false);
 
-  useEffect(() => { if (!open) setShowHelpInfo(false); }, [open]);
+  useEffect(() => {
+    if (!open) setShowHelpInfo(false);
+  }, [open]);
+
   if (!open) return null;
 
   const isAdmin = isAdminUser(user);
@@ -799,7 +821,11 @@ function SideDrawer({ open, onClose, user, role, signOut, driverSection, setDriv
   const isOwner = !!user && currentRole === "owner";
 
   const goSection = sec => {
-    if (!user) { navigate("/login"); onClose(); return; }
+    if (!user) {
+      navigate("/login");
+      onClose();
+      return;
+    }
     if (sec === "admin" && isAdmin) {
       setOwnerSection("admin");
       setDriverSection("admin");
@@ -1193,7 +1219,10 @@ function GuestJobPost({ user }) {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState(false);
 
-  useEffect(() => { if (user) navigate("/dashboard", { replace: true }); }, [user, navigate]);
+  useEffect(() => {
+    if (user) navigate("/dashboard", { replace: true });
+  }, [user, navigate]);
+
   if (user) return null;
 
   const handleSubmit = async e => {
@@ -1746,7 +1775,7 @@ function DriverDashboard({ user, profile, refresh, section, darkMode }) {
   </div>;
 }
 
-function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode }) {
+function OwnerDashboard({ user, profile, refresh, section, darkMode }) {
   const navigate = useNavigate();
   const [jobs, setJobs] = useState([]);
   const [duties, setDuties] = useState([]);
@@ -2026,7 +2055,7 @@ function OwnerDashboard({ user, profile, refresh, section, setSection, darkMode 
     {section === "profile" && <>
       <h1>আমার প্রোফাইল</h1>
       <div style={{ marginBottom: 14, display: "grid", gap: 8, width: "fit-content" }}>
-        {profile?.photo_path && <img src={publicPhoto(profile.photo_path)} alt="ছবি" style={{ width: 92, height: 108, objectFit: "cover", borderRadius: 6 }} />}
+        {profile?.photo_path ? <img src={publicPhoto(profile.photo_path)} alt="ছবি" style={{ width: 92, height: 108, objectFit: "cover", borderRadius: 6 }} /> : <div style={{ width: 92, height: 108, background: "#fff", border: `1px solid ${C.border}`, display: "grid", placeItems: "center", color: C.muted }}>ছবি নেই</div>}
         <input ref={ownerPhotoInputRef} type="file" accept="image/*" onChange={handleOwnerBoxPhotoChange} style={{ display: "none" }} />
         <Btn tone="light" disabled={ownerPhotoUploading} onClick={() => ownerPhotoInputRef.current?.click()}><Camera size={14} /> {ownerPhotoUploading ? "বদলানো হচ্ছে..." : "ছবি পরিবর্তন"}</Btn>
       </div>
@@ -2148,7 +2177,7 @@ function App() {
         <Route path="/dashboard" element={
           user ? <div style={mainStyle}>
             {activeRole === "owner"
-              ? <OwnerDashboard user={user} profile={profile} refresh={refresh} section={ownerSection} setSection={setOwnerSection} darkMode={darkMode} />
+              ? <OwnerDashboard user={user} profile={profile} refresh={refresh} section={ownerSection} darkMode={darkMode} />
               : <DriverDashboard user={user} profile={profile} refresh={refresh} section={driverSection} darkMode={darkMode} />}
           </div> : <Auth mode="login" refresh={refresh} />
         } />

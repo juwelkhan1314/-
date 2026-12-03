@@ -11,7 +11,7 @@ import { supabase, isSupabaseConfigured } from "./supabase";
 const ADMIN_EMAIL = "juwelkhan1314@gmail.com";
 const SUPABASE_PROJECT_REF = "mqgyfjxzmurrmxkpakbb";
 const SEND_PUSH_URL = `https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1/send-push`;
-const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqd0";
+const VAPID_PUBLIC_KEY = "BIsOqdIJQP4gyt4wzPX8YEpTB81BF7S4mLhPlMZlhnEB-c0ERG1e7q90qhtGkxLvdWwA230nVNMvup5YEpxqNd0";
 const BANNED_LOGIN_MESSAGE = "আপনার আইডি রিপোর্ট এর কারনে সাময়িক ব্যান্ড করা হয়েছে। অ্যাডমিনের সাথে যোগাযোগ করুন, WhatsApp নম্বর: 01537280273।";
 
 const C = {

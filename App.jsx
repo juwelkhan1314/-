@@ -396,6 +396,23 @@ function Clock12Picker({ label, value, onChange }) {
   </div>;
 }
 
+async function verifyAdminSecretKey(email, secretKey) {
+  const cleanEmail = (email || "").trim().toLowerCase();
+  const cleanKey = (secretKey || "").trim();
+  if (cleanEmail !== ADMIN_EMAIL || !cleanKey) return false;
+
+  const { data, error } = await supabase.rpc("verify_admin_secret", {
+    p_email: cleanEmail,
+    p_secret_key: cleanKey
+  });
+
+  return !error && !!data;
+}
+
+function hasVerifiedAdminSession(user, profile, secretVerified) {
+  return isAdminUser(user, profile) && !!secretVerified;
+}
+
 function isAdminUser(user, profile = null) {
   const emailMatch = (user?.email || "").trim().toLowerCase() === ADMIN_EMAIL;
   const roleMatch = String(profile?.role || "").trim().toLowerCase() === "admin";
